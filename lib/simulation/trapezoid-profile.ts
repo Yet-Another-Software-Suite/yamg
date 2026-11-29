@@ -23,9 +23,23 @@ export class TrapezoidProfile {
     const end = { position: goal.position * direction, velocity: goal.velocity * direction }
     const maxV = this.maxVelocity
     const maxA = this.maxAcceleration
+    if (!Number.isFinite(maxV) || !Number.isFinite(maxA) || maxV <= 0 || maxA <= 0) {
+      return { position: current.position, velocity: 0 }
+    }
 
     if (Math.abs(start.velocity) > maxV) {
       start.velocity = Math.sign(start.velocity) * maxV
+    }
+
+    // If moving toward the goal too fast to stop before goal.position, brake smoothly instead of teleporting.
+    if (start.velocity > 0) {
+      const stopDist = (start.velocity * start.velocity) / (2 * maxA)
+      if (stopDist > end.position - start.position) {
+        const brakeTime = Math.min(t, start.velocity / maxA)
+        const pos = start.position + start.velocity * brakeTime - 0.5 * maxA * brakeTime * brakeTime
+        const vel = start.velocity - maxA * brakeTime
+        return { position: pos * direction, velocity: vel * direction }
+      }
     }
 
     // The profile is a full trapezoid with its corners cut off to start and end at these speeds.

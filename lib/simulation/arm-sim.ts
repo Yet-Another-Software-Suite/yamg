@@ -40,6 +40,7 @@ export class ArmSim extends ControlsBaseSim {
     this.simulateGravity = options.simulateGravity ?? true
 
     // Initialize position
+    this.startingPosition = this.startingAngle
     this.position = this.startingAngle
     this.arm = true
     this.restartProfile()
