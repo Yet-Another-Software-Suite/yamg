@@ -73,6 +73,7 @@ export class ControlsBaseSim {
   kV: number
   kA: number
   kG: number
+  startingPosition: number
   position: number
   velocity: number
   acceleration: number
@@ -183,6 +184,7 @@ export class ControlsBaseSim {
         : new TrapezoidProfile(this.maxVelocity, this.maxAcceleration)
 
     // State variables
+    this.startingPosition = 0
     this.position = 0
     this.velocity = 0
     this.acceleration = 0
@@ -253,7 +255,7 @@ export class ControlsBaseSim {
   }
 
   reset(): void {
-    this.position = 0
+    this.position = this.startingPosition
     this.velocity = 0
     this.acceleration = 0
     this.voltage = 0
@@ -320,9 +322,15 @@ export class ControlsBaseSim {
   /** The PID output for an error in radians or meters, with the gains per the form's units. */
   calculatePID(error: number): number {
     const scaledError = error * this.pidUnitsPerSimUnit
-    this.integral += scaledError * this.dt
     const derivative = (scaledError - this.prevError) / this.dt
     this.prevError = scaledError
+
+    // Anti-windup: freeze integral growth when output is already saturated in the same direction.
+    const candidateIntegral = this.integral + scaledError * this.dt
+    const rawOut = (this.kP * scaledError) + (this.kI * candidateIntegral) + (this.kD * derivative)
+    if (Math.abs(rawOut) <= this.batteryVoltage || Math.sign(scaledError) !== Math.sign(rawOut)) {
+      this.integral = candidateIntegral
+    }
 
     return (this.kP * scaledError) + (this.kI * this.integral) + (this.kD * derivative)
   }

@@ -37,6 +37,7 @@ export class ElevatorSim extends ControlsBaseSim {
     this.level = options.level ?? false
 
     // Initialize position
+    this.startingPosition = this.startingHeight
     this.position = this.startingHeight
     this.restartProfile()
 
@@ -103,7 +104,7 @@ export class ElevatorSim extends ControlsBaseSim {
 
     // Calculate elevator position
     const elevatorHeight = 80
-    const elevatorTravel = this.maxHeight - this.minHeight
+    const elevatorTravel = Math.max(1e-6, this.maxHeight - this.minHeight)
     const normalizedPosition = (this.position - this.minHeight) / elevatorTravel
     const elevatorY = height - baseHeight - elevatorHeight - normalizedPosition * maxElevatorHeight
 
@@ -183,7 +184,8 @@ export class ElevatorSim extends ControlsBaseSim {
     }
 
     // Draw current position marker
-    const normalizedPosition = (this.position - this.minHeight) / (this.maxHeight - this.minHeight)
+    const travel = Math.max(1e-6, this.maxHeight - this.minHeight)
+    const normalizedPosition = (this.position - this.minHeight) / travel
     const currentY = baseY - normalizedPosition * maxHeight
 
     ctx.strokeStyle = "#6bbf2d"
@@ -194,7 +196,7 @@ export class ElevatorSim extends ControlsBaseSim {
     ctx.stroke()
 
     // Draw target position marker
-    const normalizedTarget = (this.target - this.minHeight) / (this.maxHeight - this.minHeight)
+    const normalizedTarget = (this.target - this.minHeight) / travel
     const targetY = baseY - normalizedTarget * maxHeight
 
     ctx.strokeStyle = "#f2af29"

@@ -31,10 +31,16 @@ export function diffFromDefaults(values: unknown, defaults: unknown): Json | und
 }
 
 /** `diff` laid over `defaults`, the reverse of {@link diffFromDefaults}. */
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MAX_DECOMPRESSED_BYTES = 64 * 1024;
+
 export function mergeOntoDefaults(diff: unknown, defaults: unknown): unknown {
   if (isObject(diff) && isObject(defaults)) {
     const merged: Record<string, unknown> = { ...defaults };
     for (const [key, value] of Object.entries(diff)) {
+      if (FORBIDDEN_KEYS.has(key) || !Object.hasOwn(defaults, key)) {
+        continue;
+      }
       merged[key] = mergeOntoDefaults(value, defaults[key]);
     }
     return merged;
@@ -42,9 +48,31 @@ export function mergeOntoDefaults(diff: unknown, defaults: unknown): unknown {
   return diff === undefined ? defaults : diff;
 }
 
-async function transform(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
-  const output = new Blob([bytes]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(output).arrayBuffer());
+async function transform(
+  bytes: Uint8Array<ArrayBuffer>,
+  stream: CompressionStream | DecompressionStream,
+  maxBytes?: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (maxBytes !== undefined && total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Decompressed share link exceeds maximum allowed size.");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -69,7 +97,9 @@ export async function encodeForm(values: unknown, defaults: unknown): Promise<st
 
 /** The form from share link text, laid over the defaults. Throws if the text is not a share link. */
 export async function decodeForm(text: string, defaults: unknown): Promise<unknown> {
-  const json = new TextDecoder().decode(await transform(fromBase64Url(text), new DecompressionStream("deflate-raw")));
+  const json = new TextDecoder().decode(
+    await transform(fromBase64Url(text), new DecompressionStream("deflate-raw"), MAX_DECOMPRESSED_BYTES),
+  );
   return mergeOntoDefaults(JSON.parse(json), defaults);
 }
 
