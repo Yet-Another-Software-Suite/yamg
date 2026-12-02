@@ -1,4 +1,4 @@
-import { DEFAULT_VALUES, formSchema } from "@/components/useCodeGeneratorForm";
+import { DEFAULT_VALUES, SHARE_LINK_DEFAULTS, formSchema } from "@/components/useCodeGeneratorForm";
 import { decodeForm, diffFromDefaults, encodeForm, mergeOntoDefaults, shareParam } from "@/lib/share-link";
 
 describe("share links", () => {
@@ -40,6 +40,17 @@ describe("share links", () => {
     // Eight changed fields: 212 characters of JSON become about 210 of link.
     expect(encoded.length).toBeLessThan(220);
     expect(await decodeForm(await encodeForm(DEFAULT_VALUES, DEFAULT_VALUES), DEFAULT_VALUES)).toEqual(DEFAULT_VALUES);
+  });
+
+  it("keeps old vendor links as vendor, now that the form starts on YAMS", async () => {
+    expect(DEFAULT_VALUES.outputType).toBe("yams");
+    // A link made before YAMS was the default left out outputType for vendor code.
+    const vendor = { ...changed, outputType: "vendor" as const };
+    const oldLink = await encodeForm(vendor, { ...DEFAULT_VALUES, outputType: "vendor" });
+    expect(await decodeForm(oldLink, SHARE_LINK_DEFAULTS)).toEqual(vendor);
+    // A YAMS form's link names YAMS, so it loads as YAMS.
+    const yams = { ...changed, outputType: "yams" as const };
+    expect(await decodeForm(await encodeForm(yams, SHARE_LINK_DEFAULTS), SHARE_LINK_DEFAULTS)).toEqual(yams);
   });
 
   it("reads the form from the URL hash", () => {

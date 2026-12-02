@@ -8,7 +8,7 @@ import GeneratedCodePanel from "./generatedCodePanel";
 import MobileLayout from "./mobileLayout";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DEFAULT_VALUES, formSchema, useCodeGeneratorForm } from "./useCodeGeneratorForm";
+import { SHARE_LINK_DEFAULTS, formSchema, useCodeGeneratorForm } from "./useCodeGeneratorForm";
 import { SHARE_PARAM, decodeForm, encodeForm, shareParam } from "@/lib/share-link";
 import { generateFiles } from "@/lib/code-generator";
 import type { FormValues, FileOutput } from "@/lib/types";
@@ -71,7 +71,7 @@ export default function CodeGenerator() {
   useEffect(() => {
     const encoded = shareParam(window.location.hash);
     if (!encoded) return;
-    decodeForm(encoded, DEFAULT_VALUES)
+    decodeForm(encoded, SHARE_LINK_DEFAULTS)
       .then((values) => {
         const parsed = formSchema.safeParse(values);
         if (parsed.success) {
@@ -85,7 +85,7 @@ export default function CodeGenerator() {
 
   // Copy a link that loads this form, and show it in the address bar.
   const copyLink = async () => {
-    const encoded = await encodeForm(form.getValues(), DEFAULT_VALUES);
+    const encoded = await encodeForm(form.getValues(), SHARE_LINK_DEFAULTS);
     const url = new URL(window.location.href);
     url.hash = `${SHARE_PARAM}=${encoded}`;
     window.history.replaceState(null, "", url);
