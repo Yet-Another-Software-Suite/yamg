@@ -22,8 +22,8 @@ Start by configuring the basic parameters of your mechanism:
    - **Flywheel**: For high-speed rotational inertia mechanisms with velocity-only control (e.g., shooters, launchers)
 
 3. **Use YAMS**: Choose what the generated code is built on
+   - **On** (the default): Code that uses [YAMS](https://yams.yassrobotics.com). YAMS handles the closed loop, the simulation and the telemetry, and lets you tune the mechanism live
    - **Off**: Plain code that uses WPILib and your motor controller's vendor library
-   - **On**: Code that uses [YAMS](https://yams.yassrobotics.com). YAMS handles the closed loop, the simulation and the telemetry, and lets you tune the mechanism live
 
 4. **Command Framework**: Match the WPILib 2027 template your project was made from
    - **Commands v2**: Generates a subsystem in `subsystems/`

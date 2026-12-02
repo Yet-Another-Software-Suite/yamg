@@ -154,7 +154,7 @@ export type FormSchema = z.infer<typeof formSchema>;
 /** The form's starting values. Share links only hold what differs from these. */
 export const DEFAULT_VALUES: FormSchema = {
   subsystemName: "ElevatorSubsystem",
-  outputType: "vendor",
+  outputType: "yams",
   commandsVersion: "v2",
   mechanismType: "Elevator",
   motorControllerType: "SparkMAX",
@@ -232,6 +232,13 @@ export const DEFAULT_VALUES: FormSchema = {
     encoderB: { type: "CANcoder", canId: 22, canBus: 0, channel: 1, pinionTeeth: 21, offset: 0, inverted: true },
   },
 };
+
+/**
+ * What share links are compared against. Links only hold what differs from these, and links made
+ * before YAMS was the default left out a vendor `outputType`. So links keep vendor as their
+ * default: those old links still load vendor code, and a YAMS form's link says `"yams"`.
+ */
+export const SHARE_LINK_DEFAULTS: FormSchema = { ...DEFAULT_VALUES, outputType: "vendor" };
 
 export function useCodeGeneratorForm() {
   return useForm<FormSchema>({
