@@ -128,7 +128,8 @@ import org.wpilib.telemetry.Telemetry;
       // What the encoder reads with the {{mechanismNoun}} at zero{{#if encoderGeared}}, in {{mechanismNoun}} degrees{{/if}}.
       .withExternalEncoderZeroOffset(Degrees.of({{nativeOffset}}))
       // The encoder reads {{#if (eq discontinuity "0.5")}}-180 to 180{{else}}0 to 360{{/if}} degrees from its zero, so it does not wrap between the hard stops.
-      .withExternalEncoderDiscontinuityPoint(Rotations.of({{discontinuity}}))
+      // The closed loop does not wrap, so it never takes the {{mechanismNoun}} the other way round.
+      .withWrapping({{#if (eq discontinuity "0.5")}}Rotations.of(-0.5), Rotations.of(0.5){{else}}Rotations.of(0), Rotations.of(1){{/if}})
 {{/if}}
 {{/inline}}
 {{#*inline "encoderSeed"}}

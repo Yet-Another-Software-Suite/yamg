@@ -392,7 +392,8 @@ describe("generateFiles", () => {
   it("gives YAMS the encoders a motor controller reads itself, and reads the rest at startup", async () => {
     const [talon] = await generateFiles(form("Pivot", "TalonFX", "yams", "v2", true));
     expect(talon.content).toContain(".withExternalEncoder(cancoder)");
-    expect(talon.content).toContain(".withExternalEncoderDiscontinuityPoint(Rotations.of(0.5))");
+    expect(talon.content).toContain(".withWrapping(Rotations.of(-0.5), Rotations.of(0.5))");
+    expect(talon.content).not.toContain("DiscontinuityPoint");
     expect(talon.content).toContain(".withSimStartingPosition(");
     const [spark] = await generateFiles(form("Arm", "SparkMAX", "yams", "v2", true));
     expect(spark.content).toContain(".withExternalEncoder(spark.getAbsoluteEncoder())");

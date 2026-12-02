@@ -1,0 +1,69 @@
+name: Compile Generated Java
+
+# Renders every mechanism, motor controller, output and command framework YAMG offers, and compiles
+# the Java against YAMS from master. Weekly as well, so a YAMS change that breaks the generated code
+# shows up here even when YAMG has not changed. Kept apart from YAMG Build & Test, so a YAMS change
+# never holds up deploying the site.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    # Every Monday at 12:00 UTC.
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-generated-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout YAMG
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Render every combination
+        # The generator test writes each combination's files here.
+        run: pnpm test tests/generator.test.ts -t renders
+        env:
+          YAMG_RENDER_DIR: ${{ runner.temp }}/yamg-render
+
+      # After rendering, so Jest never looks through the YAMS checkout.
+      - name: Checkout YAMS master
+        uses: actions/checkout@v4
+        with:
+          repository: Yet-Another-Software-Suite/YAMS
+          ref: master
+          path: yams
+
+      - name: Compile against YAMS master
+        run: |
+          echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
+          bash scripts/compile-generated.sh "$RUNNER_TEMP/yamg-render" yams
