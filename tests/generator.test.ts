@@ -154,7 +154,15 @@ describe("generateFiles", () => {
     if (v3) {
       // A Commands v3 mechanism has no periodic methods of its own, so Robot calls them.
       expect(robot.content).toMatch(/\.periodic\(\);\s+scheduler\.run\(\);/);
-      expect(robot.content).toContain(".simulationPeriodic();");
+      if (form.outputType === "yams") {
+        // YAMS steps the simulation in its own Notifier, as the YAMS examples do.
+        expect(robot.content).toContain("public void simulationInit()");
+        expect(robot.content).toContain("::simulationPeriodic);");
+        expect(robot.content).toContain("simulationNotifier.startPeriodic(getPeriod());");
+        expect(robot.content).not.toContain("public void simulationPeriodic()");
+      } else {
+        expect(robot.content).toContain(".simulationPeriodic();");
+      }
     }
     // WPILib allows op mode names of at most 32 characters.
     const opModeName = other.content.match(/@Teleop\(name = "([^"]*)"/);

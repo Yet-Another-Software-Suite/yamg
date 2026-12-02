@@ -98,7 +98,7 @@ public class {{className}} implements Mechanism {
     flywheel.updateTelemetry();
   }
 
-  /** Call this from Robot.simulationPeriodic(). */
+  /** Steps the simulation. Robot runs it in its own Notifier, started in Robot.simulationInit(). */
   public void simulationPeriodic() {
     // Runs the flywheel's physics simulation.
     flywheel.simIterate();
