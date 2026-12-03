@@ -1,7 +1,8 @@
-name: Compile Generated Java
+name: Compile and Run Generated Java
 
-# Renders every mechanism, motor controller, output and command framework YAMG offers, and compiles
-# the Java against YAMS from master. Weekly as well, so a YAMS change that breaks the generated code
+# Renders every mechanism, motor controller, output and command framework YAMG offers, compiles the
+# Java against YAMS from master, and runs every YAMS robot in simulation, where YAMS throws on a
+# misconfigured mechanism. Weekly as well, so a YAMS change that breaks the generated code
 # shows up here even when YAMG has not changed. Kept apart from YAMG Build & Test, so a YAMS change
 # never holds up deploying the site.
 
@@ -46,6 +47,9 @@ jobs:
           distribution: temurin
           java-version: 25
 
+      # As the YAMS example builds do: Gradle, with its downloads cached between runs.
+      - uses: gradle/actions/setup-gradle@v6
+
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
@@ -63,7 +67,7 @@ jobs:
           ref: master
           path: yams
 
-      - name: Compile against YAMS master
+      - name: Compile, and run the YAMS robots, against YAMS master
         run: |
           echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
           bash scripts/compile-generated.sh "$RUNNER_TEMP/yamg-render" yams

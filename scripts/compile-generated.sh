@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile the Java YAMG generates against YAMS from source.
+# Compile the Java YAMG generates against YAMS from source, and run every YAMS robot in simulation.
 #
 # Usage: scripts/compile-generated.sh <render dir> <YAMS checkout>
 #
@@ -9,6 +9,11 @@
 # examples/generated, built from the YAMS examples' skeleton, whose build.gradle compiles YAMS from
 # the checkout's source. Each robot's files get their own package, so every Robot compiles in one
 # project. The classes they use from the WPILib templates are stubbed.
+#
+# YAMS checks its configuration when a mechanism is made, and throws when it is wrong, so the YAMS
+# robots are also run: each gets a test that makes the Robot, then runs it enabled in teleop and
+# disabled in simulation, and fails on any exception. The skeleton runs each test in its own JVM,
+# since every robot uses the same CAN IDs.
 set -euo pipefail
 
 render=$(cd "$1" && pwd)
@@ -83,6 +88,76 @@ EOF
   fi
 }
 
+# A test that makes the robot and runs it in simulation, failing on any exception: from the Robot's
+# constructor, the robot loop, or another thread such as the simulation Notifier.
+write_run_test() {
+  local folder=$1 package=$2
+  cat > "$folder/RunsInSimulationTest.java" <<EOF
+package first.robot.robots.$package;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
+
+class RunsInSimulationTest {
+  @Test
+  @Timeout(value = 120, unit = TimeUnit.SECONDS)
+  void runsWithoutErrors() throws Throwable {
+    List<Throwable> errors = new CopyOnWriteArrayList<>();
+    Thread.setDefaultUncaughtExceptionHandler((thread, error) -> errors.add(error));
+    assertTrue(HAL.initialize());
+    DriverStationSim.resetData();
+    SimHooks.pauseTiming();
+    // YAMS throws here when the mechanism's configuration is wrong.
+    Robot robot = new Robot();
+    Thread loop = new Thread(() -> {
+      try {
+        robot.startCompetition();
+      } catch (Throwable error) {
+        errors.add(error);
+      }
+    });
+    loop.start();
+    try {
+      SimHooks.waitForProgramStart();
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
+      DriverStationSim.setEnabled(true);
+      DriverStationSim.notifyNewData();
+      step(3);
+      DriverStationSim.setEnabled(false);
+      DriverStationSim.notifyNewData();
+      step(1);
+    } finally {
+      robot.endCompetition();
+      loop.join(10000);
+      robot.close();
+      SimHooks.resumeTiming();
+    }
+    if (!errors.isEmpty()) {
+      Throwable first = errors.get(0);
+      errors.stream().skip(1).forEach(first::addSuppressed);
+      throw first;
+    }
+  }
+
+  private static void step(double seconds) {
+    for (int i = 0; i < Math.round(seconds / 0.02); i++) {
+      SimHooks.stepTiming(0.02);
+    }
+  }
+}
+EOF
+}
+
 for combo in "$render"/*/; do
   name=$(basename "$combo")
   framework=${name##*-}
@@ -91,6 +166,9 @@ for combo in "$render"/*/; do
   # Two levels below the YAMS checkout, where the skeleton's build.gradle finds YAMS's source.
   project="$yams/examples/generated/yamg-$name"
   java="$project/src/main/java/first/robot"
+
+  # Run the YAMS robots. Vendor code is only compiled.
+  run=$([ "${name%%-*}" = yams ] && echo true || echo false)
 
   rm -rf "$project"
   mkdir -p "$java"
@@ -107,15 +185,32 @@ for combo in "$render"/*/; do
     for file in "$robot"*.java; do
       sed "s/^package first\.robot;/package first.robot.robots.$package;/" "$file" > "$java/robots/$package/$(basename "$file")"
     done
+    if [ "$run" = true ]; then
+      mkdir -p "$project/src/test/java/first/robot/robots/$package"
+      write_run_test "$project/src/test/java/first/robot/robots/$package" "$package"
+    fi
   done
 
-  echo "::group::Compile $name ($(ls "$combo/robots" | wc -l) robots)"
   chmod +x "$project/gradlew"
-  if (cd "$project" && ./gradlew compileJava --no-daemon --console=plain -q); then
+  robots=$(ls "$combo/robots" | wc -l | tr -d ' ')
+  if [ "$run" = true ]; then
+    # Run the robots' tests side by side, each still in its own JVM.
+    printf '
+test {
+    maxParallelForks = Runtime.runtime.availableProcessors()
+}
+' >> "$project/build.gradle"
+    echo "::group::Compile $name and run its $robots robots in simulation"
+    task=test
+  else
+    echo "::group::Compile $name ($robots robots)"
+    task=compileJava
+  fi
+  if (cd "$project" && ./gradlew $task --no-daemon --console=plain); then
     echo "::endgroup::"
   else
     echo "::endgroup::"
-    echo "::error::The generated $name code does not compile against YAMS master."
+    echo "::error::The generated $name code does not compile, or a robot fails in simulation, against YAMS master."
     failed+=("$name")
   fi
 done
@@ -124,4 +219,4 @@ if [ ${#failed[@]} -gt 0 ]; then
   echo "Failed to compile: ${failed[*]}"
   exit 1
 fi
-echo "All generated code compiles."
+echo "All generated code compiles, and every YAMS robot runs in simulation."
