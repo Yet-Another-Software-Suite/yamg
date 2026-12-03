@@ -14,8 +14,8 @@
 # project. The classes they use from the WPILib templates are stubbed.
 #
 # YAMS checks its configuration when a mechanism is made, and throws when it is wrong, so the YAMS
-# robots are also run: each gets a test that makes the Robot, then runs it enabled in teleop and
-# disabled in simulation, and fails on any exception. The skeleton runs each test in its own JVM,
+# robots are also run: each gets a test that makes the Robot, then runs it briefly enabled in teleop
+# and disabled in simulation, and fails on any exception or when it takes over 3 seconds. The skeleton runs each test in its own JVM,
 # since every robot uses the same CAN IDs.
 set -euo pipefail
 
@@ -117,7 +117,9 @@ import org.wpilib.simulation.SimHooks;
 
 class RunsInSimulationTest {
   @Test
-  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  // YAMS's checks are nearly instant, so a robot that takes longer is stuck. On its own thread, the
+  // timeout fails the test even when the robot is stuck in native code.
+  @Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
   void runsWithoutErrors() throws Throwable {
     List<Throwable> errors = new CopyOnWriteArrayList<>();
     Thread.setDefaultUncaughtExceptionHandler((thread, error) -> errors.add(error));
@@ -133,6 +135,8 @@ class RunsInSimulationTest {
         errors.add(error);
       }
     });
+    // A stuck robot loop must not keep the JVM running after the test.
+    loop.setDaemon(true);
     loop.start();
     try {
       SimHooks.waitForProgramStart();
@@ -140,13 +144,13 @@ class RunsInSimulationTest {
       DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
       DriverStationSim.setEnabled(true);
       DriverStationSim.notifyNewData();
-      step(3);
+      step(0.5);
       DriverStationSim.setEnabled(false);
       DriverStationSim.notifyNewData();
-      step(1);
+      step(0.2);
     } finally {
       robot.endCompetition();
-      loop.join(10000);
+      loop.join(500);
       robot.close();
       SimHooks.resumeTiming();
     }
