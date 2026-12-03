@@ -1,0 +1,23 @@
+// Gradle init script: download Maven Central's files from Google's mirror of it first. CI runs many
+// builds at once, and Maven Central answers too many of them with 429 Too Many Requests.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+// Before the project's settings.gradle adds its own plugin repositories, so the mirror comes first.
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirror
+    }
+}
+
+// Before each build.gradle adds its repositories.
+allprojects {
+    buildscript.repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirror
+    }
+    repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirror
+    }
+}

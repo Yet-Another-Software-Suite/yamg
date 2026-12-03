@@ -19,6 +19,7 @@
 # since every robot uses the same CAN IDs.
 set -euo pipefail
 
+script_dir=$(cd "$(dirname "$0")" && pwd)
 render=$(cd "$1" && pwd)
 yams=$(cd "$2" && pwd)
 only=${3:-}
@@ -116,7 +117,7 @@ import org.wpilib.simulation.SimHooks;
 
 class RunsInSimulationTest {
   @Test
-  @Timeout(value = 120, unit = TimeUnit.SECONDS)
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
   void runsWithoutErrors() throws Throwable {
     List<Throwable> errors = new CopyOnWriteArrayList<>();
     Thread.setDefaultUncaughtExceptionHandler((thread, error) -> errors.add(error));
@@ -165,6 +166,25 @@ class RunsInSimulationTest {
 EOF
 }
 
+# Run a Gradle task, through the Maven Central mirror. A build that fails only on a download, such as
+# a 429 Too Many Requests, is tried again, up to three times in all.
+gradle_with_retries() {
+  local project=$1 task=$2 log attempt
+  log=$(mktemp)
+  for attempt in 1 2 3; do
+    if (cd "$project" && ./gradlew "$task" --no-daemon --console=plain --init-script "$script_dir/maven-mirror.gradle") 2>&1 | tee "$log"; then
+      rm -f "$log"
+      return 0
+    fi
+    if ! grep -qE "Could not resolve|Could not GET|Could not download|status code 429|Read timed out" "$log" || [ "$attempt" = 3 ]; then
+      rm -f "$log"
+      return 1
+    fi
+    echo "Gradle could not download a dependency. Trying again in $((attempt * 30)) seconds."
+    sleep $((attempt * 30))
+  done
+}
+
 for combo in "$render"/*/; do
   name=$(basename "$combo")
   if [ -n "$only" ] && [ "$name" != "$only" ]; then
@@ -211,18 +231,24 @@ for combo in "$render"/*/; do
   chmod +x "$project/gradlew"
   if [ "$run" = true ]; then
     # Run the robots' tests side by side, each still in its own JVM.
-    printf '
+    cat >> "$project/build.gradle" <<'EOF'
+
 test {
     maxParallelForks = Runtime.runtime.availableProcessors()
+    // Show each robot that fails, with its full exception.
+    testLogging {
+        events 'passed', 'failed'
+        exceptionFormat 'full'
+    }
 }
-' >> "$project/build.gradle"
+EOF
     echo "::group::Compile $name and run $robots of its robots in simulation (shard $shard)"
     task=test
   else
     echo "::group::Compile $name ($robots robots, shard $shard)"
     task=compileJava
   fi
-  if (cd "$project" && ./gradlew $task --no-daemon --console=plain); then
+  if gradle_with_retries "$project" "$task"; then
     echo "::endgroup::"
   else
     echo "::endgroup::"
@@ -235,4 +261,4 @@ if [ ${#failed[@]} -gt 0 ]; then
   echo "Failed: ${failed[*]}"
   exit 1
 fi
-echo "All generated code compiles, and every YAMS robot runs in simulation."
+echo "Everything built, and every YAMS robot it ran passed in simulation."
