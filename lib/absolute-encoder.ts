@@ -68,9 +68,10 @@ export function attachesToMotorController(connection: ReturnType<typeof encoderC
 }
 
 /**
- * The discontinuity point that keeps an encoder the motor controller reads from wrapping between the
- * hard stops: 0.5 rotations reads -180 to 180 degrees from its zero, 1 rotation reads 0 to 360.
- * Undefined when neither does.
+ * Where an encoder the motor controller reads wraps, so that it does not wrap between the hard stops:
+ * 0.5 rotations reads -180 to 180 degrees from its zero, 1 rotation reads 0 to 360. YAMS takes it as
+ * the wrapping range, withWrapping(-0.5, 0.5) or withWrapping(0, 1) rotations. Undefined when
+ * neither fits.
  */
 export function discontinuityPoint(data: FormValues): "0.5" | "1.0" | undefined {
   const travel = travelDegrees(data);

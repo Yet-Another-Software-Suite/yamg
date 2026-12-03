@@ -1,0 +1,145 @@
+name: Compile and Run Generated Java
+
+# Renders every mechanism, motor controller, output and command framework YAMG offers, compiles the
+# Java against YAMS from master, and runs every YAMS robot in simulation, where YAMS throws on a
+# misconfigured mechanism. Weekly as well, so a YAMS change that breaks the generated code shows up
+# here even when YAMG has not changed. Kept apart from YAMG Build & Test, so a YAMS change never
+# holds up deploying the site.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    # Every Monday at 12:00 UTC.
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-generated-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout YAMG
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Render every combination
+        # The generator test writes each combination's files here.
+        run: pnpm test tests/generator.test.ts -t renders
+        env:
+          YAMG_RENDER_DIR: ${{ runner.temp }}/yamg-render
+
+      - name: Upload the rendered code
+        uses: actions/upload-artifact@v4
+        with:
+          name: yamg-render
+          path: ${{ runner.temp }}/yamg-render
+
+  compile:
+    name: ${{ matrix.combination }} ${{ matrix.shard }}
+    needs: render
+    runs-on: ubuntu-latest
+    # The YAMS CI image: WPILib's build image with Java, Gradle and the YAMS build's downloads
+    # (GradleRIO, WPILib and the vendor libraries) already in it, so the builds barely download.
+    container: ghcr.io/yet-another-software-suite/yams-ci:trixie
+    strategy:
+      # One failing combination or shard does not cancel the rest.
+      fail-fast: false
+      matrix:
+        include:
+          # Vendor code is only compiled.
+          - { combination: vendor-v2, shard: 1/1 }
+          - { combination: vendor-v3, shard: 1/1 }
+          # YAMS robots also run in simulation, split across runners, 3 seconds each. Each runner
+          # still runs its robots side by side, each in its own JVM. The Thrifty Nova robots run
+          # in the nova job instead.
+          - { combination: yams-v2, shard: 1/4 }
+          - { combination: yams-v2, shard: 2/4 }
+          - { combination: yams-v2, shard: 3/4 }
+          - { combination: yams-v2, shard: 4/4 }
+          - { combination: yams-v3, shard: 1/4 }
+          - { combination: yams-v3, shard: 2/4 }
+          - { combination: yams-v3, shard: 3/4 }
+          - { combination: yams-v3, shard: 4/4 }
+    steps:
+      - name: Checkout YAMG
+        uses: actions/checkout@v4
+
+      - name: Checkout YAMS master
+        uses: actions/checkout@v4
+        with:
+          repository: Yet-Another-Software-Suite/YAMS
+          ref: master
+          path: yams
+
+      - name: Download the rendered code
+        uses: actions/download-artifact@v4
+        with:
+          name: yamg-render
+          path: yamg-render
+
+      - name: Compile, and run the YAMS robots, against YAMS master
+        run: |
+          # The checkouts belong to another user than the container's.
+          git config --global --add safe.directory '*'
+          echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
+          bash scripts/compile-generated.sh yamg-render yams "${{ matrix.combination }}" "${{ matrix.shard }}" no-nova
+
+  # The Thrifty Nova robots, last, with a longer timeout: a simulated Nova waits on its factory
+  # reset when it is made, which takes longer than the other robots' 3 seconds.
+  nova:
+    name: ${{ matrix.combination }} Thrifty Nova
+    needs: [render, compile]
+    # Even when the other robots fail, so every failure shows up in one run.
+    if: ${{ !cancelled() && needs.render.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: ghcr.io/yet-another-software-suite/yams-ci:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        combination: [yams-v2, yams-v3]
+    steps:
+      - name: Checkout YAMG
+        uses: actions/checkout@v4
+
+      - name: Checkout YAMS master
+        uses: actions/checkout@v4
+        with:
+          repository: Yet-Another-Software-Suite/YAMS
+          ref: master
+          path: yams
+
+      - name: Download the rendered code
+        uses: actions/download-artifact@v4
+        with:
+          name: yamg-render
+          path: yamg-render
+
+      - name: Compile, and run the Thrifty Nova robots, against YAMS master
+        env:
+          RUN_TIMEOUT: 60
+        run: |
+          git config --global --add safe.directory '*'
+          echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
+          bash scripts/compile-generated.sh yamg-render yams "${{ matrix.combination }}" 1/1 nova
