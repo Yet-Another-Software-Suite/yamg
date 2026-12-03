@@ -152,7 +152,7 @@ public class {{className}} implements Mechanism {
     elevator.updateTelemetry();
   }
 
-  /** Call this from Robot.simulationPeriodic(). */
+  /** Steps the simulation. Robot runs it in its own Notifier, started in Robot.simulationInit(). */
   public void simulationPeriodic() {
     // Runs the elevator's physics simulation.
     elevator.simIterate();

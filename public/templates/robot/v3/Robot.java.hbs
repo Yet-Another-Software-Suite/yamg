@@ -15,6 +15,9 @@ import org.wpilib.epilogue.Logged;
 import org.wpilib.epilogue.NotLogged;
 {{/if}}
 import org.wpilib.framework.OpModeRobot;
+{{#if simulationNotifier}}
+import org.wpilib.system.Notifier;
+{{/if}}
 import org.wpilib.telemetry.Telemetry;
 
 /**
@@ -41,6 +44,11 @@ public class Robot extends OpModeRobot {
   final {{className}} {{mechanismField}} = new {{className}}();
   final CommandGamepad exampleController =
       new CommandGamepad(DriverConstants.DRIVER_CONTROLLER_PORT);
+{{#if simulationNotifier}}
+
+  // Runs the {{mechanismNoun}}'s simulation, kept so it is not garbage collected.
+  private Notifier simulationNotifier;
+{{/if}}
 
   public Robot() {
     // When no other command is using the {{mechanismNoun}}, {{defaultDescription}}.
@@ -61,9 +69,20 @@ public class Robot extends OpModeRobot {
 {{/if}}
   }
 
+{{#if simulationNotifier}}
+  @Override
+  public void simulationInit() {
+    // Runs once when the simulation starts. Steps the {{mechanismNoun}}'s simulation in its own
+    // Notifier, every robot loop period, as the YAMS examples do.
+    simulationNotifier = new Notifier({{mechanismField}}::simulationPeriodic);
+    simulationNotifier.setName("{{className}} Simulation");
+    simulationNotifier.startPeriodic(getPeriod());
+  }
+{{else}}
   @Override
   public void simulationPeriodic() {
     // Runs every loop, in simulation only.
     {{mechanismField}}.simulationPeriodic();
   }
+{{/if}}
 }

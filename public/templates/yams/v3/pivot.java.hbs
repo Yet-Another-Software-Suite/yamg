@@ -144,7 +144,7 @@ public class {{className}} implements Mechanism {
 {{> encoderTelemetry}}
   }
 
-  /** Call this from Robot.simulationPeriodic(). */
+  /** Steps the simulation. Robot runs it in its own Notifier, started in Robot.simulationInit(). */
   public void simulationPeriodic() {
     // Runs the pivot's physics simulation.
     pivot.simIterate();

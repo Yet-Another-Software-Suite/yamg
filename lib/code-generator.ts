@@ -514,6 +514,7 @@ function robotTemplateData(data: FormValues, mechanismData: Record<string, unkno
     const setter = yams && !v3 ? "run" : "setVelocity";
     return {
       mechanismField: field,
+      simulationNotifier: v3 && yams,
       teleopName,
       mechanismNoun: "flywheel",
       bindingUnit: "RPM",
@@ -533,6 +534,8 @@ function robotTemplateData(data: FormValues, mechanismData: Record<string, unkno
   const noun = data.mechanismType.toLowerCase();
   return {
     mechanismField: field,
+    // Commands v3 YAMS code steps the simulation in its own Notifier, as the YAMS examples do.
+    simulationNotifier: v3 && yams,
     teleopName,
     mechanismNoun: noun,
     bindingUnit: unit,

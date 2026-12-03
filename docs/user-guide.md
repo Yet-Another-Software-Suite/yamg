@@ -27,7 +27,7 @@ Start by configuring the basic parameters of your mechanism:
 
 4. **Command Framework**: Match the WPILib 2027 template your project was made from
    - **Commands v2**: Generates a subsystem in `subsystems/`
-   - **Commands v3**: Generates a mechanism in `mechanisms/`. Call its `periodic()` from `Robot.robotPeriodic()` and its `simulationPeriodic()` from `Robot.simulationPeriodic()`
+   - **Commands v3**: Generates a mechanism in `mechanisms/`. Call its `periodic()` from `Robot.robotPeriodic()`. With YAMS, `Robot.simulationInit()` runs its `simulationPeriodic()` in its own `Notifier`, as the YAMS examples do. Without YAMS, call it from `Robot.simulationPeriodic()`
 
 The code targets WPILib 2027 and the 2027 vendor libraries, and runs on the SystemCore.
 
@@ -151,7 +151,7 @@ The code is automatically generated as you configure the mechanism:
 1. **View Generated Code**: Switch to the "Generated Code" tab to see the Java code
 2. **Switch Between Files**: Use the buttons above the code display. The mechanism is one file, with its physics simulation and its dashboard drawing inside it, and YAMG also generates the template files that use it:
    - **Commands v2**: `subsystems/ElevatorSubsystem.java`, `Robot.java` and `RobotContainer.java`. `RobotContainer` creates the subsystem, gives it a default command and binds the face buttons. `Robot.java` is the template's own, and only changes to set up Epilogue
-   - **Commands v3**: `mechanisms/ElevatorSubsystem.java`, `Robot.java` and `ElevatorSubsystemTeleop.java`. `Robot` creates the mechanism and gives it a default command, calls its `periodic()` before the scheduler runs and its `simulationPeriodic()` in simulation, and publishes the scheduler. The teleop op mode binds the gamepad's face buttons; pick it on the driver station
+   - **Commands v3**: `mechanisms/ElevatorSubsystem.java`, `Robot.java` and `ElevatorSubsystemTeleop.java`. `Robot` creates the mechanism and gives it a default command, calls its `periodic()` before the scheduler runs, and publishes the scheduler. In simulation it runs the mechanism's `simulationPeriodic()`: in its own `Notifier` with YAMS, or from `Robot.simulationPeriodic()` without. The teleop op mode binds the gamepad's face buttons; pick it on the driver station
    - The robot files start from the WPILib 2027 templates, and keep the template's example code that its other files use
 
 3. **Download Code**: Use the buttons to download the code
