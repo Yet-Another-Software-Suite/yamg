@@ -20,6 +20,8 @@ Fill in a form. Get working, simulated code for your mechanism.</p>
 
 YAMG is a free web tool that writes the Java code for your FRC robot's mechanisms: elevators, arms, pivots, turrets and flywheels. Describe your mechanism in a form, watch it move in the built-in simulation, and download code ready to drop into a WPILib 2027 project.
 
+<p align="center"><img src="docs/images/yamg-generated-code.png" alt="YAMG with an elevator described in the form on the left, and its generated Java subsystem on the right, with Copy, Save File, Copy Link and Download All buttons." width="900"></p>
+
 ## Why YAMG?
 
 - **Working code in minutes.** No blank file. The code is a complete subsystem with commands, simulation and telemetry.
@@ -27,6 +29,18 @@ YAMG is a free web tool that writes the Java code for your FRC robot's mechanism
 - **Your hardware.** REV SPARK MAX and SPARK Flex, CTRE TalonFX and TalonFXS, and the Thrifty Nova, with the motors that go with them.
 - **Learn by reading it.** The generated code is plain, commented Java you can read, change and own.
 - **Share your setup.** A share link saves your whole form, so a teammate or mentor can open the same mechanism.
+
+## See it move
+
+The simulation runs your mechanism with the gearing, limits and gains from the form. Drag the slider to a new target, and the graph shows the mechanism's position and current as it gets there.
+
+<p align="center"><img src="docs/images/yamg-simulation.png" alt="The Simulation tab: an arm swung up to its 30 degree target, beside a graph of its angle settling on the setpoint and the motor's current." width="900"></p>
+
+## Pick your hardware
+
+Choose your motor controller and motor, then set the gearing, brake mode, ramp rates and current limits.
+
+<p align="center"><img src="docs/images/yamg-motor-controllers.png" alt="The Motor Configuration section with the motor controller list open: SparkMAX, SparkFlex, TalonFX, TalonFXS and ThriftyNova." width="400"></p>
 
 ## How to use it
 
