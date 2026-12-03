@@ -1,119 +1,96 @@
-# FRC Mechanism Code Generator
+<h1 align="center">YAMG</h1>
 
-A web-based tool for generating WPILib 2027 Java code for FRC (FIRST Robotics Competition) mechanisms like elevators, arms, pivots and flywheels.
+<p align="center"><b>Yet Another Mechanisms Generator</b><br>
+Fill in a form. Get working, simulated code for your mechanism.</p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/Yet-Another-Software-Suite/yamg/actions/workflows/build.yml"><img src="https://github.com/Yet-Another-Software-Suite/yamg/actions/workflows/build.yml/badge.svg" alt="Build and Test"></a>
+  <a href="https://github.com/Yet-Another-Software-Suite/yamg/actions/workflows/compile-generated.yml"><img src="https://github.com/Yet-Another-Software-Suite/yamg/actions/workflows/compile-generated.yml/badge.svg" alt="Generated code compiles and runs"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
+</p>
 
-This tool helps FRC teams quickly generate well-structured, command-based Java code for common robot mechanisms. It provides:
+<p align="center">
+  <a href="https://yamg.yassrobotics.com"><b>Open YAMG</b></a> ·
+  <a href="docs/user-guide.md">User Guide</a> ·
+  <a href="https://yams.yassrobotics.com">YAMS Docs</a> ·
+  <a href="https://yamg.yassrobotics.com/2026/">2026 version</a>
+</p>
 
-- Form-based configuration for mechanism parameters
-- Real-time simulation of mechanism behavior
-- Generated Java code for a Commands v2 subsystem or a Commands v3 mechanism
-- Plain code that uses WPILib and the vendor library, or code that uses [YAMS](https://yams.yassrobotics.com)
-- Support for different motor controllers (SparkMAX, SparkFlex, TalonFX, TalonFXS, ThriftyNova)
-- Support for different motor types (NEO, NEO550, NEO Vortex, Minion, Thrifty Pulsar, Krakenx44, Krakenx60)
+---
 
-## Features
+YAMG is a free web tool that writes the Java code for your FRC robot's mechanisms: elevators, arms, pivots, turrets and flywheels. Describe your mechanism in a form, watch it move in the built-in simulation, and download code ready to drop into a WPILib 2027 project.
 
-- **Code Generation**: Create Java subsystem classes with proper control methods, telemetry, and simulation support
-- **Interactive Simulation**: Test and visualize mechanism behavior with adjustable parameters
-- **Multiple Mechanism Types**: Support for elevators, arms, pivots (turrets/wrists) and flywheels
-- **Comprehensive Configuration**: Configure PID values, feedforward constants, soft limits, current limits, and more
-- **Static Export**: The site can be built as a static site for easy deployment
+## Why YAMG?
 
-## Getting Started
+- **Working code in minutes.** No blank file. The code is a complete subsystem with commands, simulation and telemetry.
+- **See it before you build it.** The simulation shows how your mechanism moves with your gearing, limits and gains.
+- **Your hardware.** REV SPARK MAX and SPARK Flex, CTRE TalonFX and TalonFXS, and the Thrifty Nova, with the motors that go with them.
+- **Learn by reading it.** The generated code is plain, commented Java you can read, change and own.
+- **Share your setup.** A share link saves your whole form, so a teammate or mentor can open the same mechanism.
 
-### Prerequisites
+## How to use it
 
-- Node.js 18.x or higher
-- pnpm (recommended) or npm/yarn
+1. **Open [yamg.yassrobotics.com](https://yamg.yassrobotics.com).**
+2. **Fill in your mechanism:** its type, motor, gearing, limits and gains.
+3. **Try it** in the simulation and adjust until it behaves.
+4. **Download All**, and add the files to a project made from the WPILib 2027 Commands v2 or v3 template.
 
-### Installation
+By default the code uses [YAMS](https://github.com/Yet-Another-Software-Suite/YAMS), which adds live tuning. Turn **Use YAMS** off for plain code that uses only WPILib and your motor vendor's library. The [User Guide](docs/user-guide.md) explains every field.
 
-1. Clone the repository:
-   ```bash
-   gh repo clone Yet-Another-Software-Suite/yamg
-   cd yamg
-   ```
+YAMG also runs on the SystemCore: install its package from the SystemCore web interface, and open it from the robot at `http://<systemcore>:5814/`.
 
-2. Install dependencies:
-   ```bash
-   pnpm install
-   ```
+---
 
-3. Start the development server:
-   ```bash
-   pnpm dev
-   ```
+## Development
 
-4. Open [http://localhost:3000](http://localhost:3000) in your browser.
+YAMG is a Next.js site. You need Node.js 18 or newer and pnpm.
 
-## Seasons
+```bash
+gh repo clone Yet-Another-Software-Suite/yamg
+cd yamg
+pnpm install
+pnpm dev     # http://localhost:3000
+pnpm test    # unit tests
+```
 
-[yamg.yassrobotics.com](https://yamg.yassrobotics.com) serves the 2027 YAMG from `main`, and
-[yamg.yassrobotics.com/2026](https://yamg.yassrobotics.com/2026/) serves the 2026 YAMG from the `2026`
-branch. The `YAMG Deploy` workflow builds both after `main` passes its tests. After pushing to `2026`, run
-it by hand from the Actions tab. To build the 2026 site for its path locally, set
-`NEXT_PUBLIC_BASE_PATH=/2026`.
+### Project layout
 
-For a new season, add its path in `.github/workflows/deploy.yml` and `components/season-switch.tsx`.
+- `app/`: Next.js pages
+- `components/`: the form, simulation and code views
+- `lib/`: code generation and simulation logic
+- `public/templates/`: Handlebars templates, one set per output (`vendor` or `yams`), command framework (`v2` or `v3`) and mechanism, plus each motor controller's partials in `controllers/`
+- `systemcore/`: the SystemCore package: control scripts, systemd units, the web server and the tile image
+- `tests/`: unit tests, including one that renders every combination YAMG offers
 
-## Deployment to GitHub Pages
+### Checks
 
-This project is configured for easy deployment to GitHub Pages:
+- **YAMG Build & Test** runs the unit tests and builds the site.
+- **Compile and Run Generated Java** renders every combination, compiles it against YAMS `master`, and runs each YAMS robot in simulation. It also runs weekly, so a YAMS change that breaks the generated code shows up even when YAMG hasn't changed.
 
-1. Update the `basePath` in `next.config.mjs` to match your repository name:
-   ```javascript
-   basePath: '/your-repo-name',
-   ```
+### Deployment
 
-2. Build and export the static site:
-   ```bash
-   pnpm build
-   ```
+- **The site:** the **YAMG Deploy** workflow builds and publishes it after `main` passes its tests.
+  - [yamg.yassrobotics.com](https://yamg.yassrobotics.com) is the 2027 YAMG, from `main`.
+  - [yamg.yassrobotics.com/2026](https://yamg.yassrobotics.com/2026/) is the 2026 YAMG, from the `2026` branch. After pushing to `2026`, run the workflow by hand from the **Actions** tab. To build the 2026 site locally, set `NEXT_PUBLIC_BASE_PATH=/2026`.
+  - For a new season, add its path in `.github/workflows/deploy.yml` and `components/season-switch.tsx`.
+- **The SystemCore package:** `build-ipk.yml` builds it with `NEXT_PUBLIC_SYSTEMCORE=1` on every push and pull request.
+  - The deploy serves it beside the site, behind the **Download for SystemCore** button.
+  - `release.yml`, run by hand, attaches a versioned package to a GitHub release.
 
-3. Push the `out` directory to the `gh-pages` branch:
-   ```bash
-   git add out/ -f
-   git commit -m "Deploy to GitHub Pages"
-   git subtree push --prefix out origin gh-pages
-   ```
-
-   Alternatively, you can use a GitHub Action to automate deployment (see `.github/workflows/deploy.yml`).
-
-## SystemCore Package
-
-YAMG can be installed on SystemCore as a package (`yamg`), so it is served from the robot itself at `http://<systemcore>:5814/`. Install it by dragging the `.ipk` onto the SystemCore web interface at http://robot.local, then open the `yamg` tile. The package holds only the 2027 site, without the season switch, since SystemCore only runs 2027 code.
-
-- `systemcore/` holds the package: the control scripts, the socket activated systemd units, the small Python web server, and the tile image.
-- `.github/workflows/build-ipk.yml` builds the site with `NEXT_PUBLIC_SYSTEMCORE=1` and packages it with opkg-build. It runs on every push and pull request.
-- The deploy builds the package too and serves it beside the site, so the **Download for SystemCore** button at the bottom of the page gets the package built from the same commit. The version shown beside it links to that commit.
-- `.github/workflows/release.yml` (run by hand from the **Actions** tab) builds a package with a release version and attaches it to a GitHub release.
-
-## Project Structure
-
-- `/app`: Next.js app router pages
-- `/components`: React components for the UI
-- `/lib`: Core logic for code generation and simulation
-  - `/lib/simulation`: Simulation classes
-- `/public`: Static assets and template files
-  - `/public/templates`: Handlebars templates for code generation, one per output (`vendor` or `yams`),
-    command framework (`v2` or `v3`) and mechanism, plus each motor controller's partials in `controllers`
-  - `/public/simulation`: JavaScript simulation files
-
-## Documentation
-
-For more detailed information, see the documentation in the `/docs` directory:
-
+More detail is in [docs/](docs/):
+- [Deployment Guide](docs/deployment.md)
 - [Hardware Configuration Guide](docs/hardware-configuration.md)
 - [Simulation Development Guide](docs/simulation-development.md)
-- [User Guide](docs/user-guide.md)
-- [Deployment Guide](docs/deployment.md)
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Pull requests are welcome. Base them on `main`, and run `pnpm test` before opening one.
+
+## Related projects
+
+- [**YAMS**](https://github.com/Yet-Another-Software-Suite/YAMS): the mechanism library YAMG's code uses by default.
+- [**YAGSL**](https://github.com/Yet-Another-Software-Suite/YAGSL): swerve drives from a JSON config, made with [config.yagsl.com](https://config.yagsl.com).
 
 ## License
 
-This project is licensed under the GPL-3.0 License - see the LICENSE file for details.
+YAMG is licensed under the [GNU General Public License v3.0](LICENSE).
