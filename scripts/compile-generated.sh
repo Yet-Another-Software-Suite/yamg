@@ -7,7 +7,7 @@
 # third robot starting from the second is built and run, so CI can split the robots across runners.
 # Robots is all (the default), nova for only the Thrifty Nova robots, or no-nova for the rest. A
 # simulated Nova waits on its factory reset when it is made, so CI runs those robots on their own,
-# with a longer timeout. RUN_TIMEOUT sets each robot's timeout in seconds, 3 by default.
+# last, with a longer timeout. RUN_TIMEOUT sets each robot's timeout in seconds, 3 by default.
 #
 # The render dir is what the generator test writes with YAMG_RENDER_DIR set: a folder for each
 # output and command framework (vendor-v2, yams-v3, ...), each with every mechanism, and a folder
@@ -130,9 +130,11 @@ class RunsInSimulationTest {
     Thread.setDefaultUncaughtExceptionHandler((thread, error) -> errors.add(error));
     assertTrue(HAL.initialize());
     DriverStationSim.resetData();
-    SimHooks.pauseTiming();
-    // YAMS throws here when the mechanism's configuration is wrong.
+    // YAMS throws here when the mechanism's configuration is wrong. Made before pausing the
+    // simulation's time, as the YAMS examples' tests do: a Thrifty Nova's factory reset waits on
+    // that clock, and would wait forever.
     Robot robot = new Robot();
+    SimHooks.pauseTiming();
     Thread loop = new Thread(() -> {
       try {
         robot.startCompetition();
