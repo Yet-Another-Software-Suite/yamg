@@ -71,8 +71,9 @@ jobs:
           # Vendor code is only compiled.
           - { combination: vendor-v2, shard: 1/1 }
           - { combination: vendor-v3, shard: 1/1 }
-          # YAMS robots also run in simulation, split across runners. Each runner still runs its
-          # robots side by side, each in its own JVM.
+          # YAMS robots also run in simulation, split across runners, 3 seconds each. Each runner
+          # still runs its robots side by side, each in its own JVM. The Thrifty Nova robots run
+          # in the nova job instead.
           - { combination: yams-v2, shard: 1/4 }
           - { combination: yams-v2, shard: 2/4 }
           - { combination: yams-v2, shard: 3/4 }
@@ -103,4 +104,42 @@ jobs:
           # The checkouts belong to another user than the container's.
           git config --global --add safe.directory '*'
           echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
-          bash scripts/compile-generated.sh yamg-render yams "${{ matrix.combination }}" "${{ matrix.shard }}"
+          bash scripts/compile-generated.sh yamg-render yams "${{ matrix.combination }}" "${{ matrix.shard }}" no-nova
+
+  # The Thrifty Nova robots, last, with a longer timeout: a simulated Nova waits on its factory
+  # reset when it is made, which takes longer than the other robots' 3 seconds.
+  nova:
+    name: ${{ matrix.combination }} Thrifty Nova
+    needs: [render, compile]
+    # Even when the other robots fail, so every failure shows up in one run.
+    if: ${{ !cancelled() && needs.render.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: ghcr.io/yet-another-software-suite/yams-ci:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        combination: [yams-v2, yams-v3]
+    steps:
+      - name: Checkout YAMG
+        uses: actions/checkout@v4
+
+      - name: Checkout YAMS master
+        uses: actions/checkout@v4
+        with:
+          repository: Yet-Another-Software-Suite/YAMS
+          ref: master
+          path: yams
+
+      - name: Download the rendered code
+        uses: actions/download-artifact@v4
+        with:
+          name: yamg-render
+          path: yamg-render
+
+      - name: Compile, and run the Thrifty Nova robots, against YAMS master
+        env:
+          RUN_TIMEOUT: 60
+        run: |
+          git config --global --add safe.directory '*'
+          echo "YAMS master: $(git -C yams log -1 --format='%h %s')"
+          bash scripts/compile-generated.sh yamg-render yams "${{ matrix.combination }}" 1/1 nova

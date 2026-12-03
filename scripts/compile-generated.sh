@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Compile the Java YAMG generates against YAMS from source, and run every YAMS robot in simulation.
 #
-# Usage: scripts/compile-generated.sh <render dir> <YAMS checkout> [combination] [shard/shards]
+# Usage: scripts/compile-generated.sh <render dir> <YAMS checkout> [combination] [shard/shards] [robots]
 #
 # With a combination (such as yams-v3), only that one is built. With a shard, such as 2/3, only every
 # third robot starting from the second is built and run, so CI can split the robots across runners.
+# Robots is all (the default), nova for only the Thrifty Nova robots, or no-nova for the rest. A
+# simulated Nova waits on its factory reset when it is made, so CI runs those robots on their own,
+# with a longer timeout. RUN_TIMEOUT sets each robot's timeout in seconds, 3 by default.
 #
 # The render dir is what the generator test writes with YAMG_RENDER_DIR set: a folder for each
 # output and command framework (vendor-v2, yams-v3, ...), each with every mechanism, and a folder
@@ -26,6 +29,8 @@ only=${3:-}
 shard=${4:-1/1}
 shard_index=${shard%/*}
 shard_count=${shard#*/}
+robot_filter=${5:-all}
+run_timeout=${RUN_TIMEOUT:-3}
 failed=()
 
 # The classes the robot files use from the WPILib Command v2 and v3 Robot templates.
@@ -119,7 +124,7 @@ class RunsInSimulationTest {
   @Test
   // YAMS's checks are nearly instant, so a robot that takes longer is stuck. On its own thread, the
   // timeout fails the test even when the robot is stuck in native code.
-  @Timeout(value = 3, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  @Timeout(value = $run_timeout, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
   void runsWithoutErrors() throws Throwable {
     List<Throwable> errors = new CopyOnWriteArrayList<>();
     Thread.setDefaultUncaughtExceptionHandler((thread, error) -> errors.add(error));
@@ -216,6 +221,10 @@ for combo in "$render"/*/; do
   robots=0
   index=0
   for robot in "$combo"/robots/*/; do
+    case "$robot_filter:$(basename "$robot")" in
+      nova:*ThriftyNova*|no-nova:*ThriftyNova*) [ "$robot_filter" = nova ] || continue ;;
+      nova:*) continue ;;
+    esac
     index=$((index + 1))
     if [ $(((index - 1) % shard_count + 1)) -ne "$shard_index" ]; then
       continue
@@ -246,7 +255,7 @@ test {
     }
 }
 EOF
-    echo "::group::Compile $name and run $robots of its robots in simulation (shard $shard)"
+    echo "::group::Compile $name and run $robots of its robots ($robot_filter) in simulation, shard $shard, ${run_timeout} s each"
     task=test
   else
     echo "::group::Compile $name ($robots robots, shard $shard)"
