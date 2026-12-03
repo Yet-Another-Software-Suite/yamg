@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Compile the Java YAMG generates against YAMS from source, and run every YAMS robot in simulation.
 #
-# Usage: scripts/compile-generated.sh <render dir> <YAMS checkout>
+# Usage: scripts/compile-generated.sh <render dir> <YAMS checkout> [combination] [shard/shards]
+#
+# With a combination (such as yams-v3), only that one is built. With a shard, such as 2/3, only every
+# third robot starting from the second is built and run, so CI can split the robots across runners.
 #
 # The render dir is what the generator test writes with YAMG_RENDER_DIR set: a folder for each
 # output and command framework (vendor-v2, yams-v3, ...), each with every mechanism, and a folder
@@ -18,6 +21,10 @@ set -euo pipefail
 
 render=$(cd "$1" && pwd)
 yams=$(cd "$2" && pwd)
+only=${3:-}
+shard=${4:-1/1}
+shard_index=${shard%/*}
+shard_count=${shard#*/}
 failed=()
 
 # The classes the robot files use from the WPILib Command v2 and v3 Robot templates.
@@ -160,6 +167,9 @@ EOF
 
 for combo in "$render"/*/; do
   name=$(basename "$combo")
+  if [ -n "$only" ] && [ "$name" != "$only" ]; then
+    continue
+  fi
   framework=${name##*-}
   commands=$([ "$framework" = v3 ] && echo commands3 || echo commands2)
   skeleton="$yams/examples/$commands/simple_robot-2027"
@@ -179,7 +189,14 @@ for combo in "$render"/*/; do
     fi
   done
   write_stubs "$java" "$framework"
+  robots=0
+  index=0
   for robot in "$combo"/robots/*/; do
+    index=$((index + 1))
+    if [ $(((index - 1) % shard_count + 1)) -ne "$shard_index" ]; then
+      continue
+    fi
+    robots=$((robots + 1))
     package=$(basename "$robot")
     mkdir -p "$java/robots/$package"
     for file in "$robot"*.java; do
@@ -192,7 +209,6 @@ for combo in "$render"/*/; do
   done
 
   chmod +x "$project/gradlew"
-  robots=$(ls "$combo/robots" | wc -l | tr -d ' ')
   if [ "$run" = true ]; then
     # Run the robots' tests side by side, each still in its own JVM.
     printf '
@@ -200,10 +216,10 @@ test {
     maxParallelForks = Runtime.runtime.availableProcessors()
 }
 ' >> "$project/build.gradle"
-    echo "::group::Compile $name and run its $robots robots in simulation"
+    echo "::group::Compile $name and run $robots of its robots in simulation (shard $shard)"
     task=test
   else
-    echo "::group::Compile $name ($robots robots)"
+    echo "::group::Compile $name ($robots robots, shard $shard)"
     task=compileJava
   fi
   if (cd "$project" && ./gradlew $task --no-daemon --console=plain); then
@@ -216,7 +232,7 @@ test {
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
-  echo "Failed to compile: ${failed[*]}"
+  echo "Failed: ${failed[*]}"
   exit 1
 fi
 echo "All generated code compiles, and every YAMS robot runs in simulation."
