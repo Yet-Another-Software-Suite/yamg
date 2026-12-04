@@ -1,4 +1,5 @@
 import type React from "react"
+import type { Metadata } from "next"
 import { Courier_Prime, Inter, JetBrains_Mono, Press_Start_2P } from "next/font/google"
 import "@/app/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -10,9 +11,27 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"
 const courierPrime = Courier_Prime({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-courier-prime" })
 const pressStart = Press_Start_2P({ subsets: ["latin"], weight: "400", variable: "--font-press-start" })
 
-export const metadata = {
-  title: "Yet Another Mechanisms Generator (YAMG)",
-  description: "Generate code for FRC mechanisms, and simulate them in the browser!",
+const title = "Yet Another Mechanisms Generator (YAMG)"
+const description = "Generate code for FRC mechanisms, and simulate them in the browser!"
+
+// The social card shown when a link to YAMG is shared comes from app/opengraph-image.png. Next makes its URL
+// absolute with metadataBase, which link previews need.
+export const metadata: Metadata = {
+  metadataBase: new URL("https://yamg.yassrobotics.com"),
+  title,
+  description,
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Yet Another Software Suite",
+    title,
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+  },
 }
 
 export default function RootLayout({

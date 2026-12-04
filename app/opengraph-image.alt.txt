@@ -1,0 +1,1 @@
+YAMG, Yet Another Mechanisms Generator: a web-based mechanism simulator and code generator for FRC, from Yet Another Software Suite.
