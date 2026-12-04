@@ -5,6 +5,15 @@ import Prism from "prismjs"
 import "prismjs/components/prism-java"
 import "./prism-frc-theme.css" // Custom theme
 import { FileOutput } from "@/lib/types"
+import { changedLines } from "@/lib/line-diff"
+
+/** The lines that just changed in one file, lit up for a moment so the change is easy to find. */
+interface Flash {
+  filename: string
+  lines: number[]
+  /** Restarts the fade when the same lines change again. */
+  id: number
+}
 
 function suppressResizeObserverErrors() {
   const originalConsoleError = console.error
@@ -32,6 +41,9 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
   const [lineOffset, setLineOffset] = useState(0)
   const [lineNumbers, setLineNumbers] = useState([0])
   const [hasImports, setHasImports] = useState(false)
+  const [flash, setFlash] = useState<Flash | null>(null)
+  // The code each file showed last, to find the lines a form change touched.
+  const shownCode = useRef(new Map<string, string[]>())
 
   useLayoutEffect(() => {
     suppressResizeObserverErrors()
@@ -88,6 +100,18 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
     // Set line offset for numbering
     setLineOffset(importLines.length)
 
+    // Light up the lines this change touched. A new file, or a change to most of the file (such as
+    // a new mechanism type), has nothing to point at, so it shows without the highlight.
+    const filename = files[activeIndex].filename
+    const before = shownCode.current.get(filename)
+    shownCode.current.set(filename, implementationLines)
+    if (before && before.join("\n") !== implementationLines.join("\n")) {
+      const changed = changedLines(before, implementationLines)
+      if (changed.length > 0 && changed.length <= implementationLines.length / 2) {
+        setFlash({ filename, lines: changed, id: Date.now() })
+      }
+    }
+
     // Create the display code - always hide imports
     setDisplayCode(implementationLines.join("\n"))
 
@@ -117,7 +141,17 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
         </div>
       )}
 
-      <div className="flex">
+      <div className="relative flex">
+        {/* The lines that just changed. They sit over the code, below the text's contrast, and fade out. */}
+        {flash?.filename === files[activeIndex]?.filename &&
+          flash.lines.map((line) => (
+            <div
+              key={`${flash.id}-${line}`}
+              aria-hidden="true"
+              className="code-line-flash pointer-events-none absolute inset-x-0"
+              style={{ top: `calc(1em + ${line * 1.5}em)`, height: "1.5em" }}
+            />
+          ))}
         {/* Line numbers */}
         <div className="line-numbers p-4 text-right select-none">
           {lineNumbers.map((num, index) => (
