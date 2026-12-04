@@ -1,5 +1,5 @@
 import { DEFAULT_VALUES } from "@/components/useCodeGeneratorForm"
-import { DEFAULT_GEAR_RATIO, DEFAULT_PID, gearRatioForMechanism, pidForMechanism } from "@/lib/default-gains"
+import { DEFAULT_GEAR_RATIO, DEFAULT_PID, pidForMechanism } from "@/lib/default-gains"
 
 describe("default gains", () => {
   it("starts every mechanism with no gains, so it has to be tuned", () => {
@@ -19,10 +19,8 @@ describe("default gains", () => {
     expect(pidForMechanism(edited, "Elevator", "Arm")).toBe(edited)
   })
 
-  it("follows the mechanism type's gear ratio until it is edited", () => {
-    expect(DEFAULT_VALUES.gearRatio).toBe(DEFAULT_GEAR_RATIO.Elevator)
-    expect(gearRatioForMechanism(15, "Elevator", "Arm")).toBe(60)
-    expect(gearRatioForMechanism(60, "Arm", "Flywheel")).toBe(1)
-    expect(gearRatioForMechanism(25, "Elevator", "Flywheel")).toBe(25)
+  it("starts every mechanism with a 1:1 gear ratio", () => {
+    expect(DEFAULT_GEAR_RATIO).toBe(1)
+    expect(DEFAULT_VALUES.gearRatio).toBe(1)
   })
 })

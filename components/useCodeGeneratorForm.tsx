@@ -166,7 +166,7 @@ export const DEFAULT_VALUES: FormSchema = {
   maxAcceleration: 1.0,
   maxVelocity: 1.0,
   feedforward: { kS: 0.0, kV: 0.0, kA: 0.0, kG: 0.0 },
-  gearRatio: DEFAULT_GEAR_RATIO.Elevator,
+  gearRatio: DEFAULT_GEAR_RATIO,
   softLimits: {},
   brakeMode: true,
   currentLimits: { stator: 40 },
@@ -236,9 +236,10 @@ export const DEFAULT_VALUES: FormSchema = {
 /**
  * What share links are compared against. Links only hold what differs from these, and links made
  * before YAMS was the default left out a vendor `outputType`. So links keep vendor as their
- * default: those old links still load vendor code, and a YAMS form's link says `"yams"`.
+ * default: those old links still load vendor code, and a YAMS form's link says `"yams"`. The gear
+ * ratio started at 15 the same way, so links made then still load 15, and a 1:1 link says 1.
  */
-export const SHARE_LINK_DEFAULTS: FormSchema = { ...DEFAULT_VALUES, outputType: "vendor" };
+export const SHARE_LINK_DEFAULTS: FormSchema = { ...DEFAULT_VALUES, outputType: "vendor", gearRatio: 15 };
 
 export function useCodeGeneratorForm() {
   return useForm<FormSchema>({

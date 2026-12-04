@@ -46,11 +46,20 @@ describe("share links", () => {
     expect(DEFAULT_VALUES.outputType).toBe("yams");
     // A link made before YAMS was the default left out outputType for vendor code.
     const vendor = { ...changed, outputType: "vendor" as const };
-    const oldLink = await encodeForm(vendor, { ...DEFAULT_VALUES, outputType: "vendor" });
+    const oldLink = await encodeForm(vendor, SHARE_LINK_DEFAULTS);
     expect(await decodeForm(oldLink, SHARE_LINK_DEFAULTS)).toEqual(vendor);
     // A YAMS form's link names YAMS, so it loads as YAMS.
     const yams = { ...changed, outputType: "yams" as const };
     expect(await decodeForm(await encodeForm(yams, SHARE_LINK_DEFAULTS), SHARE_LINK_DEFAULTS)).toEqual(yams);
+  });
+
+  it("keeps old links' gear ratio of 15, now that the form starts at 1:1", async () => {
+    expect(DEFAULT_VALUES.gearRatio).toBe(1);
+    // A link made when the form started at 15 left out a gear ratio of 15.
+    const old = { ...DEFAULT_VALUES, outputType: "vendor" as const, gearRatio: 15 };
+    expect(await decodeForm(await encodeForm(old, SHARE_LINK_DEFAULTS), SHARE_LINK_DEFAULTS)).toEqual(old);
+    // A 1:1 form's link names its gear ratio, so it loads as 1:1.
+    expect(await decodeForm(await encodeForm(DEFAULT_VALUES, SHARE_LINK_DEFAULTS), SHARE_LINK_DEFAULTS)).toEqual(DEFAULT_VALUES);
   });
 
   it("reads the form from the URL hash", () => {
