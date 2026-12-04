@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Play, Pause, RefreshCw, ChevronUp, ChevronDown } from "lucide-react"
 import type { FormValues } from "@/lib/types"
 import type { ControlsBaseSim } from "@/lib/simulation/controls-base-sim"
@@ -42,6 +43,8 @@ export default function SimulationComponent({ formValues, simType, motorCount }:
   const animationRef = useRef<number | null>(null)
   const [targetValue, setTargetValue] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  // Noise on the motors' voltage, off by default as in WPILib's simulations.
+  const [systemNoise, setSystemNoise] = useState(false)
 
   // Store the latest form values and motor count for reset functionality
   const latestFormValuesRef = useRef(formValues)
@@ -122,6 +125,10 @@ export default function SimulationComponent({ formValues, simType, motorCount }:
       setSimInstance(sim)
     }
   }, [formValues, simType, motorCount])
+
+  useEffect(() => {
+    simInstance?.setSystemNoise(systemNoise)
+  }, [simInstance, systemNoise])
 
   // Fix the animation loop to ensure consistent updates
   // Replace the entire animation loop useEffect with this improved version
@@ -304,8 +311,15 @@ export default function SimulationComponent({ formValues, simType, motorCount }:
         </Button>
       </div>
 
+      <div className="flex items-center justify-center gap-2 text-sm">
+        <Checkbox id="system-noise" checked={systemNoise} onCheckedChange={(checked) => setSystemNoise(checked === true)} />
+        <label htmlFor="system-noise">System noise</label>
+      </div>
+
+      <TuningGuide mechanismType={formValues.mechanismType} />
+
       <div className="text-sm text-muted-foreground mt-4">
-        <p>This simulation uses the WPILib controls simulation library to visualize mechanism behavior.</p>
+        <p>{IMPERFECTIONS[formValues.mechanismType] ?? IMPERFECTIONS.Elevator}</p>
         <p>
           The simulation parameters are derived from your form inputs and motor count ({motorCount} motor
           {motorCount !== 1 ? "s" : ""}).
@@ -315,6 +329,91 @@ export default function SimulationComponent({ formValues, simType, motorCount }:
           <strong>Reset button</strong> applies all latest changes from the main form.
         </p>
       </div>
+    </div>
+  )
+}
+
+/**
+ * What the simulation does that the controller isn't told about, from WPILib's documentation
+ * simulation of the same kind of mechanism.
+ */
+const IMPERFECTIONS: Record<FormValues["mechanismType"], string> = {
+  Elevator:
+    "Like WPILib's elevator simulation, this one isn't perfect on purpose: only 75% of the motors' torque reaches the carriage, air drag slows it, it bounces off its hard stops, and the controller sees its height 65 ms late. System noise adds 0.5 V of noise to the motors.",
+  Arm: "Like WPILib's arm simulation, this one isn't perfect on purpose: the controller sees the arm's angle 250 ms late. System noise adds 0.5 V of noise to the motors.",
+  Pivot:
+    "Like WPILib's turret simulation, this one isn't perfect on purpose: the controller sees the angle 250 ms late. System noise adds 0.5 V of noise to the motors.",
+  Turret:
+    "Like WPILib's turret simulation, this one isn't perfect on purpose: the controller sees the angle 250 ms late. System noise adds 0.5 V of noise to the motors.",
+  Flywheel:
+    "Like WPILib's flywheel simulation, this one isn't perfect on purpose: friction slows the wheel, a ball goes through it every 5 seconds and drags it down, and the controller sees its speed 45 ms late. System noise adds 4 V of noise to the motors.",
+}
+
+/** WPILib's guide to tuning each kind of mechanism, and the order to tune its gains in. */
+const TUNING: Record<FormValues["mechanismType"], { guide: string; steps: string[] }> = {
+  Elevator: {
+    guide: "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/tuning-elevator.html",
+    steps: [
+      "Raise kG until the elevator holds still wherever it is.",
+      "Turn on the motion profile, then raise kV, and kA if it lags when it speeds up, until it follows the profile.",
+      "Add kP to correct what's left, and kD if it overshoots.",
+    ],
+  },
+  Arm: {
+    guide: "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/tuning-vertical-arm.html",
+    steps: [
+      "Raise kG until the arm holds still when it's level.",
+      "Turn on the motion profile, then raise kV, and kA if it lags when it speeds up, until it follows the profile.",
+      "Add kP to correct what's left, and kD if it overshoots.",
+    ],
+  },
+  Pivot: {
+    guide: "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/tuning-turret.html",
+    steps: [
+      "Turn on the motion profile, then raise kV, and kA if it lags when it speeds up, until it follows the profile.",
+      "Add kP to correct what's left, and kD if it overshoots.",
+    ],
+  },
+  Turret: {
+    guide: "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/tuning-turret.html",
+    steps: [
+      "Turn on the motion profile, then raise kV, and kA if it lags when it speeds up, until it follows the profile.",
+      "Add kP to correct what's left, and kD if it overshoots.",
+    ],
+  },
+  Flywheel: {
+    guide: "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/tuning-flywheel.html",
+    steps: [
+      "Raise kV until the flywheel settles close to the target speed.",
+      "Add kP to close the rest of the gap, and to recover faster when it slows down.",
+    ],
+  },
+}
+
+/** The gains start at zero, so the mechanism won't reach its target until it's tuned: how to tune it. */
+function TuningGuide({ mechanismType }: { mechanismType: FormValues["mechanismType"] }) {
+  const tuning = TUNING[mechanismType] ?? TUNING.Elevator
+  return (
+    <div className="text-sm mt-4 rounded-md border p-3">
+      <p className="font-semibold">The gains start at zero: tune them here</p>
+      <p className="text-muted-foreground mt-1">
+        Until it&apos;s tuned, the {mechanismType.toLowerCase()} won&apos;t reach its target. Tune the feedforward first,
+        then the feedback:
+      </p>
+      <ol className="list-decimal pl-5 mt-1 space-y-0.5">
+        {tuning.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="text-muted-foreground mt-1">
+        <a className="underline" href={tuning.guide} target="_blank" rel="noopener noreferrer">
+          WPILib&apos;s guide to tuning{" "}
+          {mechanismType === "Pivot"
+            ? "a turret, which a pivot tunes like"
+            : `${/^[AEIOU]/.test(mechanismType) ? "an" : "a"} ${mechanismType.toLowerCase()}`}
+        </a>{" "}
+        walks through it, and has a simulation to practice on.
+      </p>
     </div>
   )
 }

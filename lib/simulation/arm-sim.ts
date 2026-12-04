@@ -1,5 +1,12 @@
 import { ControlsBaseSim, type ControlsBaseSimOptions } from "@/lib/simulation/controls-base-sim"
 
+// What WPILib's arm and turret simulations (frc-docs vertical-arm-sim.js and turret-sim.js) model
+// that the controller isn't told about. Both are lossless (the turret's gains are ReCalc's at 100%).
+/** How late the controller sees the angle, in seconds: 50 samples of 5 ms. */
+const MEASUREMENT_DELAY = 0.25
+/** The noise on the motors' voltage when noise is on, in volts. */
+const NOISE_STD_DEV = 0.5
+
 /**
  * Options specific to the arm simulation
  */
@@ -28,7 +35,7 @@ export class ArmSim extends ControlsBaseSim {
   simulateGravity: boolean
 
   constructor(canvas: HTMLCanvasElement, options: ArmSimOptions = {}) {
-    super(canvas, options)
+    super(canvas, { measurementDelay: MEASUREMENT_DELAY, noiseStdDev: NOISE_STD_DEV, ...options })
 
     // Arm specific parameters
     this.length = options.length || 1.0 // meters
@@ -55,8 +62,11 @@ export class ArmSim extends ControlsBaseSim {
   }
 
   override updatePhysics(): void {
-    // Gravity pulls hardest with the arm straight out, at 0, and not at all pointing straight up
-    const gravityTorque = this.simulateGravity ? this.mass * 9.81 * (this.length / 2) * Math.cos(this.position) : 0 // N-m
+    // Gravity pulls hardest with the arm straight out, at 0, and not at all pointing straight up,
+    // worked out as the arm turns through the step.
+    const start = this.position
+    const gravityTorque = (distance: number): number =>
+      this.simulateGravity ? this.mass * 9.81 * (this.length / 2) * Math.cos(start + distance) : 0 // N-m
 
     const last = this.velocity
     const step = this.stepMotor(this.velocity, this.moi, gravityTorque)

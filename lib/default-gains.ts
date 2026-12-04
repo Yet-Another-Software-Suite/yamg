@@ -3,17 +3,18 @@ import type { FormValues } from "./types";
 type PidValues = FormValues["pidValues"];
 
 /**
- * The PID gains each mechanism starts with. They are firm on purpose, so a kP of 50 reads as normal:
- * an elevator's are in volts per meter, an arm's, pivot's and turret's in volts per rotation, and a
- * flywheel's in volts per rotation per second. In YAMG's sim, each settles the default mechanism
- * quickly without overshoot.
+ * The PID gains each mechanism starts with: none. As in WPILib's documentation simulations, a new
+ * mechanism doesn't reach its target until it's tuned, so teams learn to tune it: the feedforward
+ * first (kG to hold it, then kV and kA to follow the profile), then the feedback to correct what's
+ * left. An elevator's gains are in volts per meter, an arm's, pivot's and turret's in volts per
+ * rotation, and a flywheel's in volts per rotation per second.
  */
 export const DEFAULT_PID: Record<FormValues["mechanismType"], PidValues> = {
-  Elevator: { kP: 50, kI: 0, kD: 0 },
-  Arm: { kP: 150, kI: 0, kD: 30 },
-  Pivot: { kP: 50, kI: 0, kD: 20 },
-  Turret: { kP: 50, kI: 0, kD: 20 },
-  Flywheel: { kP: 5, kI: 0, kD: 0 },
+  Elevator: { kP: 0, kI: 0, kD: 0 },
+  Arm: { kP: 0, kI: 0, kD: 0 },
+  Pivot: { kP: 0, kI: 0, kD: 0 },
+  Turret: { kP: 0, kI: 0, kD: 0 },
+  Flywheel: { kP: 0, kI: 0, kD: 0 },
 };
 
 /**
