@@ -8,6 +8,38 @@
   }
 }
 
+/* A code line that a form change just touched: lit up, then faded out. */
+@keyframes code-line-flash {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.code-line-flash {
+  background-color: hsl(95 61.9% 46.3% / 0.22);
+  box-shadow: inset 3px 0 0 hsl(95 61.9% 46.3%);
+  animation: code-line-flash 1.8s ease-out forwards;
+}
+
+/* A loading indicator that only appears when loading takes long enough to notice. */
+@keyframes appear-after-delay {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.appear-after-delay {
+  opacity: 0;
+  animation: appear-after-delay 150ms ease-out 200ms forwards;
+}
+
 /* The YASS website's palette (yassrobotics.com): graphite surfaces, Bright Fern green and YAMS sapphire. */
 @layer base {
   :root {

@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useEffect, useLayoutEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
@@ -16,8 +16,9 @@ import dynamic from "next/dynamic"
 // Dynamically import simulation components with no SSR
 const SimulationComponent = dynamic(() => import("@/components/simulation-component"), {
   ssr: false,
+  // Only shows when loading is slow enough to notice, so a fast load doesn't flash a spinner.
   loading: () => (
-    <div className="flex justify-center items-center h-64">
+    <div className="appear-after-delay flex justify-center items-center h-64">
       <div className="motion-safe:animate-spin motion-reduce:animate-pulse rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
       <p className="ml-3">Loading simulation...</p>
     </div>
@@ -68,7 +69,23 @@ interface SimulationTabProps {
   formValues: FormValues
 }
 
+/** How long the form has to sit still before the simulation restarts with its values. */
+const SETTLE_MS = 200
+
 export default function SimulationTab({ formValues }: SimulationTabProps) {
+  // The form values the simulation runs, once typing pauses. Typing "120" then restarts it once,
+  // for 120, instead of for 1, 12 and 120.
+  // The form changes its values in place, so the simulation gets a copy. A copy keeps an empty
+  // number field's NaN, which JSON would turn into null.
+  const formKey = JSON.stringify(formValues)
+  const latestValues = useRef(formValues)
+  latestValues.current = formValues
+  const [settled, setSettled] = useState(() => ({ key: formKey, values: structuredClone(formValues) }))
+  useEffect(() => {
+    if (formKey === settled.key) return
+    const timer = setTimeout(() => setSettled({ key: formKey, values: structuredClone(latestValues.current) }), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [formKey, settled.key])
   const isVelocityOnly = formValues.mechanismType === "Flywheel"
   const [simType, setSimType] = useState<string>(isVelocityOnly ? "velocity" : "position")
   const [motorCount, setMotorCount] = useState<number>(1)
@@ -82,7 +99,7 @@ export default function SimulationTab({ formValues }: SimulationTabProps) {
     }
   }, [isVelocityOnly, simType])
 
-  const holdingWarning = holdingTorqueWarning(formValues, motorCount)
+  const holdingWarning = holdingTorqueWarning(settled.values, motorCount)
 
   // Safe number input handler
   const handleMotorCountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -156,10 +173,10 @@ export default function SimulationTab({ formValues }: SimulationTabProps) {
 
           <SimulationErrorBoundary>
             <SimulationComponent
-              formValues={formValues}
+              formValues={settled.values}
               simType={simType}
               motorCount={motorCount}
-              key={`${formValues.mechanismType}-${formValues.motorType}-${formValues.gearRatio}-${JSON.stringify(formValues.pidValues)}-${motorCount}-${Date.now()}`}
+              key={`${settled.key}-${motorCount}`}
             />
           </SimulationErrorBoundary>
         </div>

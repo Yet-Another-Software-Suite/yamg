@@ -2,12 +2,17 @@
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ClipboardCopy, FilePlus2, Download, Link } from "lucide-react";
+import { Check, ClipboardCopy, FilePlus2, Download, Link } from "lucide-react";
 import JSZip from "jszip";
 import FileSaver from "file-saver";
 import CodeDisplay from "@/components/code-display";
 import type { FileOutput } from "@/lib/types";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
+/** How long Download All takes to list the files it packs, so each one can be read. */
+const PACKING_MS = 700;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Props {
   files: FileOutput[];
@@ -34,8 +39,15 @@ export default function GeneratedCodePanel({
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };
-  const copyToClipboard = (content: string) =>
-    navigator.clipboard.writeText(content);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const copyToClipboard = async (content: string) => {
+    await navigator.clipboard.writeText(content);
+    setCodeCopied(true);
+    setTimeout(() => setCodeCopied(false), 2000);
+  };
+  // Download All lists each file as it packs it: how many are packed, or null when not downloading.
+  const [packed, setPacked] = useState<number | null>(null);
+  const [savedZip, setSavedZip] = useState<string | null>(null);
   // Filenames are relative to src/main/java/first/robot, for example "subsystems/Arm.java".
   const baseName = (file: FileOutput) => file.filename.split("/").pop() ?? file.filename;
   const downloadFile = (file: FileOutput) =>
@@ -43,12 +55,23 @@ export default function GeneratedCodePanel({
       new Blob([file.content], { type: "text/plain" }),
       baseName(file),
     );
-  const downloadAll = () => {
+  const downloadAll = async () => {
     const zip = new JSZip();
     files.forEach((f) => zip.file(`src/main/java/first/robot/${f.filename}`, f.content));
-    zip
-      .generateAsync({ type: "blob" })
-      .then((content) => FileSaver.saveAs(content, `${baseName(files[0]).replace(/\.java$/, "")}.zip`));
+    const zipName = `${baseName(files[0]).replace(/\.java$/, "")}.zip`;
+    const blob = zip.generateAsync({ type: "blob" });
+    // Tick off each file while the zip builds, so it is clear what goes into the project.
+    setSavedZip(null);
+    setPacked(0);
+    const step = PACKING_MS / files.length;
+    for (let i = 1; i <= files.length; i++) {
+      await wait(step);
+      setPacked(i);
+    }
+    FileSaver.saveAs(await blob, zipName);
+    setPacked(null);
+    setSavedZip(zipName);
+    setTimeout(() => setSavedZip(null), 3000);
   };
 
   if (isGenerating) {
@@ -70,12 +93,9 @@ export default function GeneratedCodePanel({
     );
   }
 
+  // The first code is still on its way: show where it will be, in its shape.
   if (!files.length) {
-    return (
-      <Card className="p-6 text-center">
-        <p>No code generated yet. Fill out the form to see generated code.</p>
-      </Card>
-    );
+    return <CodeSkeleton />;
   }
 
   return (
@@ -99,7 +119,8 @@ export default function GeneratedCodePanel({
             size="sm"
             onClick={() => copyToClipboard(files[activeIndex].content)}
           >
-            <ClipboardCopy className="h-4 w-4" /> Copy
+            {codeCopied ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />}
+            {codeCopied ? "Copied" : "Copy"}
           </Button>
           <Button
             variant="outline"
@@ -110,17 +131,57 @@ export default function GeneratedCodePanel({
           </Button>
           {onCopyLink && (
             <Button variant="outline" size="sm" onClick={copyLink} title="Copy a link that opens YAMG with this form filled in">
-              <Link className="h-4 w-4" /> {linkCopied ? "Link Copied" : "Copy Link"}
+              {linkCopied ? <Check className="h-4 w-4" /> : <Link className="h-4 w-4" />}
+              {linkCopied ? "Link Copied" : "Copy Link"}
             </Button>
           )}
-          <Button variant="default" size="sm" onClick={downloadAll}>
-            <Download className="h-4 w-4" /> Download All
+          <Button variant="default" size="sm" onClick={downloadAll} disabled={packed !== null}>
+            <Download className="h-4 w-4" /> {packed !== null ? "Packing..." : "Download All"}
           </Button>
         </div>
+      </div>
+      <div aria-live="polite">
+        {packed !== null && (
+          <Card className="p-4">
+            <p className="mb-2 text-sm font-medium">Packing your project</p>
+            <ul className="space-y-1 font-mono text-sm">
+              {files.map((f, i) => (
+                <li key={f.filename} className={i < packed ? "text-foreground" : "text-muted-foreground"}>
+                  <Check className={`mr-2 inline h-4 w-4 text-primary ${i < packed ? "" : "invisible"}`} />
+                  src/main/java/first/robot/{f.filename}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {savedZip && (
+          <p className="text-sm text-muted-foreground">
+            <Check className="mr-1 inline h-4 w-4 text-primary" />
+            Saved <span className="font-mono">{savedZip}</span>. Unzip it into your project&apos;s folder.
+          </p>
+        )}
       </div>
       <CodeDisplay files={files}
                    activeIndex={activeIndex}
                    language="java" />
+    </div>
+  );
+}
+
+/** Stands in for the code while the first code generates, shaped like it so nothing jumps. */
+function CodeSkeleton() {
+  const widths = ["w-2/5", "w-3/5", "w-1/2", "w-4/5", "w-2/3", "w-1/3", "w-3/4", "w-1/2", "w-3/5", "w-2/5"];
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Generating code">
+      <div className="flex gap-2">
+        <div className="h-9 w-48 rounded-md bg-muted motion-safe:animate-pulse" />
+        <div className="h-9 w-32 rounded-md bg-muted motion-safe:animate-pulse" />
+      </div>
+      <div className="code-container space-y-3 rounded-sm border border-l-[3px] border-l-primary p-4">
+        {widths.map((w, i) => (
+          <div key={i} className={`h-3 ${w} rounded bg-white/10 motion-safe:animate-pulse`} />
+        ))}
+      </div>
     </div>
   );
 }

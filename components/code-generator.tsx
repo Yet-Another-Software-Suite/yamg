@@ -92,6 +92,12 @@ export default function CodeGenerator() {
     await navigator.clipboard.writeText(url.toString());
   };
 
+  // Load the simulation's code while the page is idle, so opening the Simulation tab is instant.
+  useEffect(() => {
+    const timer = setTimeout(() => void import("@/components/simulation-component"), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Responsive layout detection
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 1024);
