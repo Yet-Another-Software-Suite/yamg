@@ -7,12 +7,49 @@ import "./prism-frc-theme.css" // Custom theme
 import { FileOutput } from "@/lib/types"
 import { changedLines } from "@/lib/line-diff"
 
-/** The lines that just changed in one file, lit up for a moment so the change is easy to find. */
+/** The lines that just changed in each file, lit up for a moment so the change is easy to find. */
 interface Flash {
-  filename: string
-  lines: number[]
+  /** The changed lines of each file, by its place in the file list. */
+  lines: Map<number, number[]>
   /** Restarts the fade when the same lines change again. */
   id: number
+}
+
+/**
+ * How long after a form change to compare the code. One change can regenerate the code a few
+ * times, such as a new mechanism type that also renames the class and resets the gains, so the
+ * highlight waits for all of them and lights up everything the change did.
+ */
+const SETTLE_MS = 150
+
+/** A file's lines, split into the package and imports (hidden) and the code shown. */
+function splitCode(code: string): { importLines: string[]; implementationLines: string[] } {
+  const lines = code.split("\n")
+
+  // Find where imports end (look for the last import statement)
+  let importEndIndex = 0
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim().startsWith("import ")) {
+      importEndIndex = i + 1 // Set to the line after the import
+    }
+  }
+
+  // If we have package declaration but no imports, set importEndIndex after the package
+  if (importEndIndex === 0) {
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim().startsWith("package ")) {
+        importEndIndex = i + 1
+        break
+      }
+    }
+  }
+
+  // Skip any blank lines after the last import
+  while (importEndIndex < lines.length && lines[importEndIndex].trim() === "") {
+    importEndIndex++
+  }
+
+  return { importLines: lines.slice(0, importEndIndex), implementationLines: lines.slice(importEndIndex) }
 }
 
 function suppressResizeObserverErrors() {
@@ -42,8 +79,13 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
   const [lineNumbers, setLineNumbers] = useState([0])
   const [hasImports, setHasImports] = useState(false)
   const [flash, setFlash] = useState<Flash | null>(null)
-  // The code each file showed last, to find the lines a form change touched.
-  const shownCode = useRef(new Map<string, string[]>())
+  // Each file's code before the latest form change, by its place in the file list, to find the
+  // lines the change touched. Keyed by place, not name, since a new mechanism type renames the
+  // subsystem's file.
+  const baseline = useRef<string[][] | null>(null)
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestFiles = useRef(files)
+  latestFiles.current = files
 
   useLayoutEffect(() => {
     suppressResizeObserverErrors()
@@ -56,38 +98,7 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
 
   // Process code whenever it changes
   useEffect(() => {
-    // Get the code
-    var code = files[activeIndex].content;
-    // Split code into imports and implementation
-    const lines = code.split("\n")
-
-    // Find where imports end (look for the last import statement)
-    let importEndIndex = 0
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
-      if (line.startsWith("import ")) {
-        importEndIndex = i + 1 // Set to the line after the import
-      }
-    }
-
-    // If we have package declaration but no imports, set importEndIndex after the package
-    if (importEndIndex === 0) {
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim()
-        if (line.startsWith("package ")) {
-          importEndIndex = i + 1
-          break
-        }
-      }
-    }
-
-    // Skip any blank lines after the last import
-    while (importEndIndex < lines.length && lines[importEndIndex].trim() === "") {
-      importEndIndex++
-    }
-
-    const importLines = lines.slice(0, importEndIndex)
-    const implementationLines = lines.slice(importEndIndex)
+    const { importLines, implementationLines } = splitCode(files[activeIndex].content)
 
     // Determine if we have imports to show/hide
     const importsExist = importLines.some((line) => line.trim().startsWith("import "))
@@ -99,18 +110,6 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
 
     // Set line offset for numbering
     setLineOffset(importLines.length)
-
-    // Light up the lines this change touched. A new file, or a change to most of the file (such as
-    // a new mechanism type), has nothing to point at, so it shows without the highlight.
-    const filename = files[activeIndex].filename
-    const before = shownCode.current.get(filename)
-    shownCode.current.set(filename, implementationLines)
-    if (before && before.join("\n") !== implementationLines.join("\n")) {
-      const changed = changedLines(before, implementationLines)
-      if (changed.length > 0 && changed.length <= implementationLines.length / 2) {
-        setFlash({ filename, lines: changed, id: Date.now() })
-      }
-    }
 
     // Create the display code - always hide imports
     setDisplayCode(implementationLines.join("\n"))
@@ -129,6 +128,40 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
     })
   }, [files, activeIndex])
 
+  // Light up the lines each form change touched, in every file, once the code settles.
+  useEffect(() => {
+    if (baseline.current === null) {
+      baseline.current = files.map((f) => splitCode(f.content).implementationLines)
+      return
+    }
+    if (settleTimer.current) return // The change is still regenerating: compare once it settles.
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null
+      const before = baseline.current ?? []
+      const after = latestFiles.current.map((f) => splitCode(f.content).implementationLines)
+      baseline.current = after
+      const lines = new Map<number, number[]>()
+      after.forEach((code, i) => {
+        const changed = changedLines(before[i] ?? [], code)
+        if (changed.length > 0) lines.set(i, changed)
+      })
+      if (lines.size > 0) setFlash({ lines, id: Date.now() })
+    }, SETTLE_MS)
+  }, [files])
+
+  useEffect(() => () => {
+    if (settleTimer.current) clearTimeout(settleTimer.current)
+  }, [])
+
+  // The highlight belongs to the change that made it: switching files drops it, so it doesn't play
+  // again on the file switched to, and so does its fade ending (1.8 s in globals.css).
+  useEffect(() => setFlash(null), [activeIndex])
+  useEffect(() => {
+    if (!flash) return
+    const timer = setTimeout(() => setFlash(null), 1800)
+    return () => clearTimeout(timer)
+  }, [flash])
+
   useEffect(() => {
     setLineNumbers(displayCode.split("\n").map((_, index) => index + lineOffset + 1));
   }, [displayCode])
@@ -143,8 +176,7 @@ export default function CodeDisplay({ files, activeIndex, language }: CodeDispla
 
       <div className="relative flex">
         {/* The lines that just changed. They sit over the code, below the text's contrast, and fade out. */}
-        {flash?.filename === files[activeIndex]?.filename &&
-          flash.lines.map((line) => (
+        {flash?.lines.get(activeIndex)?.map((line) => (
             <div
               key={`${flash.id}-${line}`}
               aria-hidden="true"
