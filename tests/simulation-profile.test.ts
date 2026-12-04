@@ -54,6 +54,12 @@ describe("TrapezoidProfile", () => {
   })
 })
 
+/**
+ * No sensor lag and a lossless drive: what the physics tests below check against exactly. The sim's
+ * own lag, losses and noise are tested on their own, at the end.
+ */
+const IDEAL = { measurementDelay: 0, driveEfficiency: 1 }
+
 /** A level pivot with no gravity, and feedforward gains that match its physics exactly. */
 function pivot(options: { maxVelocity: number; maxAcceleration: number; kP?: number }) {
   const length = 0.5
@@ -76,6 +82,7 @@ function pivot(options: { maxVelocity: number; maxAcceleration: number; kP?: num
     maxVelocity: options.maxVelocity,
     maxAcceleration: options.maxAcceleration,
     ...gainUnits("Pivot"),
+    ...IDEAL,
   })
 }
 
@@ -277,7 +284,7 @@ describe("the web sim's current limits, losses and battery", () => {
     const lift = (statorCurrentLimit?: number) => {
       const arm = new ArmSim(canvas, {
         motorType: "NEO", gearing: 50, length: 0.5, mass: 8, minAngle: -Math.PI / 2, maxAngle: Math.PI / 2,
-        kP: 100, kG: 0, statorCurrentLimit,
+        kP: 100, kG: 0, statorCurrentLimit, ...IDEAL,
       })
       arm.setTarget(Math.PI / 4)
       for (let i = 0; i < 150; i++) arm.update(DT)
@@ -295,7 +302,9 @@ describe("the web sim's current limits, losses and battery", () => {
   })
 
   it("draws the free current at free speed", () => {
-    const flywheel = new FlywheelSim(canvas, { motorType: "NEO", gearing: 1, kP: 0, kV: 100, ...gainUnits("Flywheel") })
+    const flywheel = new FlywheelSim(canvas, {
+      motorType: "NEO", gearing: 1, kP: 0, kV: 100, ...gainUnits("Flywheel"), ...IDEAL, disturbances: false,
+    })
     flywheel.setTargetVelocity(1000)
     for (let i = 0; i < 500; i++) flywheel.update(DT)
     expect(flywheel.voltage).toBe(12)
@@ -318,3 +327,101 @@ describe("the web sim's current limits, losses and battery", () => {
     }
   })
 })
+
+describe("the web sim's imperfections, from WPILib's documentation simulations", () => {
+  it("gives each mechanism the sensor lag, losses and noise of WPILib's simulation of it", () => {
+    const elevator = new ElevatorSim(canvas, {})
+    expect([elevator.measurementDelay, elevator.driveEfficiency, elevator.noiseStdDev]).toEqual([0.065, 0.75, 0.5])
+    const arm = new ArmSim(canvas, {})
+    expect([arm.measurementDelay, arm.driveEfficiency, arm.noiseStdDev]).toEqual([0.25, 1, 0.5])
+    const turret = new ArmSim(canvas, { simulateGravity: false })
+    expect([turret.measurementDelay, turret.driveEfficiency, turret.noiseStdDev]).toEqual([0.25, 1, 0.5])
+    const flywheel = new FlywheelSim(canvas, {})
+    expect([flywheel.measurementDelay, flywheel.driveEfficiency, flywheel.noiseStdDev]).toEqual([0.045, 1, 4])
+    // Noise is off until it's turned on, as in WPILib's simulations.
+    expect([elevator.systemNoise, arm.systemNoise, flywheel.systemNoise]).toEqual([false, false, false])
+  })
+
+  it("shows the controller the mechanism as it was, the delay ago", () => {
+    // A pivot turning steadily: the controller sees where it was 250 ms ago.
+    const free = pivot({ maxVelocity: 0, maxAcceleration: 0, kP: 0 })
+    free.measurementDelay = 0.25
+    const positions: number[] = []
+    free.setControlMode("velocity")
+    free.kV = 10
+    free.setTargetVelocity(0.5)
+    for (let i = 0; i < 60; i++) {
+      positions.push(free.position)
+      free.update(DT)
+    }
+    const seen = free.measurement()
+    // 0.25 s is 12.5 loops of 20 ms before now: halfway between two of them.
+    const now = positions.length
+    const expected = (positions[now - 12] + positions[now - 13]) / 2
+    expect(seen.position).toBeCloseTo(expected, 9)
+    expect(seen.position).toBeLessThan(free.position)
+  })
+
+  it("needs kG raised to make up for the elevator's 75% efficiency", () => {
+    const hold = (kG: number) => {
+      const elevator = new ElevatorSim(canvas, {
+        motorType: "NEO", gearing: 4, mass: 10, drumRadius: 0.02, minHeight: 0, maxHeight: 1, startingHeight: 0.5,
+        kP: 0, kG,
+      })
+      elevator.setTarget(0.5)
+      for (let i = 0; i < 100; i++) elevator.update(DT)
+      return elevator.position
+    }
+    // The kG that holds a lossless elevator: the voltage whose torque matches gravity's.
+    const motor = new ElevatorSim(canvas, { motorType: "NEO", gearing: 4 }).motor
+    const lossless = (10 * 9.81 * 0.02 * motor.R) / motor.kt
+    expect(hold(lossless)).toBeLessThan(0.4)
+    expect(hold(lossless / 0.75)).toBeCloseTo(0.5, 3)
+  })
+
+  it("bounces the elevator off its hard stop, and settles on it", () => {
+    const elevator = new ElevatorSim(canvas, {
+      motorType: "NEO", gearing: 2, mass: 20, minHeight: 0, maxHeight: 1, startingHeight: 0.5, kP: 0, kG: 0,
+    })
+    let lowest = Infinity
+    for (let i = 0; i < 200; i++) {
+      elevator.update(DT)
+      lowest = Math.min(lowest, elevator.position)
+    }
+    expect(lowest).toBeLessThan(0)
+    expect(elevator.position).toBeCloseTo(0, 3)
+  })
+
+  it("adds noise to the motors' voltage only while it's turned on", () => {
+    const arm = new ArmSim(canvas, { kP: 0, kG: 0, simulateGravity: false })
+    const noise = () => {
+      const samples: number[] = []
+      for (let i = 0; i < 500; i++) {
+        arm.update(DT)
+        samples.push(arm.noise)
+      }
+      const mean = samples.reduce((a, b) => a + b, 0) / samples.length
+      return Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length)
+    }
+    expect(noise()).toBe(0)
+    arm.setSystemNoise(true)
+    expect(noise()).toBeGreaterThan(0.4)
+    arm.setSystemNoise(false)
+    expect(noise()).toBe(0)
+  })
+
+  it("slows the flywheel when a ball goes through it, every 5 seconds", () => {
+    const flywheel = new FlywheelSim(canvas, { motorType: "NEO", gearing: 1, kP: 0, kV: 1 / 473, ...gainUnits("Flywheel") })
+    flywheel.setTargetVelocity(300)
+    let before = 0
+    let slowest = Infinity
+    for (let i = 0; i < 300; i++) {
+      flywheel.update(DT)
+      if (flywheel.time < 4.9) before = flywheel.velocity
+      else slowest = Math.min(slowest, flywheel.velocity)
+    }
+    expect(flywheel.ballsShot).toBe(1)
+    expect(slowest).toBeLessThan(before * 0.95)
+  })
+})
+

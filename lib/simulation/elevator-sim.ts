@@ -1,5 +1,22 @@
 import { ControlsBaseSim, type ControlsBaseSimOptions } from "@/lib/simulation/controls-base-sim"
 
+// What WPILib's elevator simulation (frc-docs vertical-elevator-plant.js and vertical-elevator-sim.js)
+// models that the controller isn't told about. Its gains come from ReCalc at 75% efficiency.
+/** The share of the motors' torque that reaches the carriage. */
+const DRIVE_EFFICIENCY = 0.75
+/** How late the controller sees the height, in seconds: 13 samples of 5 ms. */
+const MEASUREMENT_DELAY = 0.065
+/** The noise on the motors' voltage when noise is on, in volts. */
+const NOISE_STD_DEV = 0.5
+/**
+ * Air resistance, standing in for the forces nobody models, in newtons per (m/s)²: a drag
+ * coefficient of 1.42 on 1.5 m² at sea level's air density of 1.225 kg/m³, halved.
+ */
+const DRAG_COEFFICIENT = (1.42 * 1.225 * 1.5) / 2
+/** The hard stops are a stiff spring and a damper, so the carriage bounces off them a little. */
+const HARD_STOP_STIFFNESS = 100000 // m/s² per meter past the stop
+const HARD_STOP_DAMPING = 100 // m/s² per m/s
+
 /**
  * Options specific to the elevator simulation
  */
@@ -26,7 +43,12 @@ export class ElevatorSim extends ControlsBaseSim {
   level: boolean
 
   constructor(canvas: HTMLCanvasElement, options: ElevatorSimOptions = {}) {
-    super(canvas, options)
+    super(canvas, {
+      driveEfficiency: DRIVE_EFFICIENCY,
+      measurementDelay: MEASUREMENT_DELAY,
+      noiseStdDev: NOISE_STD_DEV,
+      ...options,
+    })
 
     // Elevator specific parameters
     this.mass = options.mass || 5.0 // kg
@@ -46,34 +68,37 @@ export class ElevatorSim extends ControlsBaseSim {
       ? 0
       : options.kG !== undefined
         ? options.kG
-        : (this.mass * 9.81 * this.drumRadius) / (this.motor.kt / this.motor.R)
+        : (this.mass * 9.81 * this.drumRadius) / ((this.motor.kt * this.driveEfficiency) / this.motor.R)
   }
 
   override updatePhysics(): void {
     // The drum turns at the carriage's speed over its radius
-    const rotVelocity = this.velocity / this.drumRadius // rad/s
+    const r = this.drumRadius
+    const rotVelocity = this.velocity / r // rad/s
+    const start = this.position
 
-    // Calculate gravity torque
-    const gravityTorque = this.level ? 0 : this.mass * 9.81 * this.drumRadius // N-m
+    // The force holding the carriage back, partway through the step, as a torque on the drum.
+    const load = (distance: number, omega: number): number => {
+      const height = start + distance * r
+      const speed = omega * r
+      let force = this.level ? 0 : this.mass * 9.81
+      force += Math.sign(speed) * speed * speed * DRAG_COEFFICIENT
+      if (height > this.maxHeight) {
+        force += this.mass * (HARD_STOP_STIFFNESS * (height - this.maxHeight) + HARD_STOP_DAMPING * speed)
+      } else if (height < this.minHeight) {
+        force += this.mass * (HARD_STOP_STIFFNESS * (height - this.minHeight) + HARD_STOP_DAMPING * speed)
+      }
+      return force * r
+    }
 
     // Calculate rotational inertia (J = m*r²)
-    const rotInertia = this.mass * this.drumRadius * this.drumRadius
+    const rotInertia = this.mass * r * r
 
     const last = this.velocity
-    const step = this.stepMotor(rotVelocity, rotInertia, gravityTorque)
-    this.velocity = step.velocity * this.drumRadius // m/s
-    this.position += step.distance * this.drumRadius // m
+    const step = this.stepMotor(rotVelocity, rotInertia, load)
+    this.velocity = step.velocity * r // m/s
+    this.position += step.distance * r // m
     this.acceleration = (this.velocity - last) / this.dt // m/s²
-
-    // Apply limits
-    if (this.position < this.minHeight) {
-      this.position = this.minHeight
-      this.velocity = Math.max(0, this.velocity)
-    }
-    if (this.position > this.maxHeight) {
-      this.position = this.maxHeight
-      this.velocity = Math.min(0, this.velocity)
-    }
 
     // Debug log every 50 frames (approximately once per second)
     if (Math.round(this.time * 50) % 50 === 0) {

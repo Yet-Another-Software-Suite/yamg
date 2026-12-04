@@ -40,6 +40,17 @@ export interface ControlsBaseSimOptions {
   lowerSwitch?: boolean
   upperSwitch?: boolean
 
+  // What the robot does that the controller isn't told about, as WPILib's documentation simulations
+  // model it. Each mechanism sets its own, from the matching WPILib simulation.
+  /** The share of the motors' torque that reaches the mechanism, from 0 to 1. Defaults to 1. */
+  driveEfficiency?: number
+  /** How late the controller sees each measurement, in seconds. Defaults to 0. */
+  measurementDelay?: number
+  /** The standard deviation of the noise on the motors' voltage, in volts, when noise is on. */
+  noiseStdDev?: number
+  /** Whether that noise is on. Off by default, as in WPILib's simulations. */
+  systemNoise?: boolean
+
   // Timing
   dt?: number
 }
@@ -52,6 +63,19 @@ const CURRENT_LIMIT_PERIOD = 0.001
 
 /** How long the motors stay stalled at a high current before the sim warns. */
 const STALL_WARNING_SECONDS = 2
+
+/** How often the voltage noise changes, in seconds: WPILib's simulations draw it every 5 ms step. */
+const NOISE_PERIOD = 0.005
+
+/** A normally distributed random number, with mean 0 and standard deviation 1. */
+function gaussian(): number {
+  let u = 0
+  while (u === 0) u = Math.random()
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random())
+}
+
+/** The load on the mechanism partway through a step, given how far it has turned and how fast. */
+export type LoadTorque = (distance: number, velocity: number) => number
 
 /**
  * Base simulation class for FRC mechanism simulations
@@ -100,6 +124,14 @@ export class ControlsBaseSim {
   stalledTime: number
   /** The last 15 seconds, for the chart. */
   history: ChartSample[]
+  driveEfficiency: number
+  measurementDelay: number
+  noiseStdDev: number
+  systemNoise: boolean
+  /** The noise on the motors' voltage now, in volts. */
+  noise: number
+  /** The mechanism as it was each loop, oldest first, for the delayed measurement. */
+  measurements: { time: number; position: number; velocity: number }[]
   motor!: {
     kv: number
     kt: number
@@ -203,6 +235,12 @@ export class ControlsBaseSim {
     this.supplyCurrent = 0
     this.stalledTime = 0
     this.history = []
+    this.driveEfficiency = options.driveEfficiency ?? 1
+    this.measurementDelay = options.measurementDelay ?? 0
+    this.noiseStdDev = options.noiseStdDev ?? 0
+    this.systemNoise = options.systemNoise ?? false
+    this.noise = 0
+    this.measurements = []
 
     // Motor configuration
     this.configureMotor(options)
@@ -267,7 +305,33 @@ export class ControlsBaseSim {
     this.supplyCurrent = 0
     this.stalledTime = 0
     this.history = []
+    this.measurements = []
+    this.noise = 0
     this.restartProfile()
+  }
+
+  /** Turn the noise on the motors' voltage on or off. */
+  setSystemNoise(enabled: boolean): void {
+    this.systemNoise = enabled
+    if (!enabled) this.noise = 0
+  }
+
+  /**
+   * What the controller sees now: the mechanism as it was measurementDelay seconds ago, between the
+   * loops it was recorded at, or where it started before then.
+   */
+  measurement(): { position: number; velocity: number } {
+    const now = { time: this.time, position: this.position, velocity: this.velocity }
+    this.measurements.push(now)
+    const at = this.time - this.measurementDelay
+    // Keep one sample from before the time wanted, to interpolate from.
+    while (this.measurements.length > 2 && this.measurements[1].time <= at) this.measurements.shift()
+    const [a, b] = this.measurements
+    if (this.measurementDelay <= 0) return now
+    if (at < a.time) return { position: this.startingPosition, velocity: 0 }
+    if (b === undefined || b.time === a.time) return a
+    const f = Math.min(1, (at - a.time) / (b.time - a.time))
+    return { position: a.position + (b.position - a.position) * f, velocity: a.velocity + (b.velocity - a.velocity) * f }
   }
 
   /** Start the profile from where the mechanism is now, as the generated code does. */
@@ -354,6 +418,7 @@ export class ControlsBaseSim {
 
   update(dt?: number): void {
     this.dt = dt || this.dt
+    const measured = this.measurement()
     this.time += this.dt
 
     // Calculate control output based on mode
@@ -366,10 +431,10 @@ export class ControlsBaseSim {
       const next = this.stepProfile()
       ffOutput = this.calculateFeedforward(this.setpoint.position, this.setpoint.velocity, next.velocity)
       this.setpoint = next
-      controlOutput = this.calculatePID(next.position - this.position)
+      controlOutput = this.calculatePID(next.position - measured.position)
     } else if (this.controlMode === "velocity") {
       // Velocity control has no profile: the feedforward gives the target velocity.
-      controlOutput = this.calculatePID(this.targetVelocity - this.velocity)
+      controlOutput = this.calculatePID(this.targetVelocity - measured.velocity)
       ffOutput = this.calculateFeedforward(this.position, this.targetVelocity, this.targetVelocity)
     }
 
@@ -438,13 +503,15 @@ export class ControlsBaseSim {
   }
 
   /**
-   * Step the motor one loop, with a load torque held for the loop, and set the currents, the
-   * battery's voltage and how long the motor has been stalled. Velocities are in radians per second
-   * at the mechanism. The speed settles toward where the motor's torque balances the load, as fast
+   * Step the motor one loop, with the load torque worked out each millisecond, and set the currents,
+   * the battery's voltage and how long the motor has been stalled. Velocities are in radians per
+   * second at the mechanism. Only driveEfficiency of the motors' torque reaches the mechanism, and
+   * with noise on, the voltage gets noiseStdDev of noise, as in WPILib's simulations. The speed settles toward where the motor's torque balances the load, as fast
    * as the back-EMF and the motor's own friction allow: this solves that exactly, where explicit
    * Euler goes unstable for a high gearing on a small inertia.
    */
-  stepMotor(velocity: number, inertia: number, loadTorque: number): { velocity: number; distance: number } {
+  stepMotor(velocity: number, inertia: number, load: number | LoadTorque): { velocity: number; distance: number } {
+    const loadTorque: LoadTorque = typeof load === "number" ? () => load : load
     const kt = this.motor.kt
     const R = this.motor.R
     const voltsPerRadPerSec = 60 / (2 * Math.PI) / this.motor.kv
@@ -452,8 +519,10 @@ export class ControlsBaseSim {
     // speed, as ReCalc models it, and its torque is lost.
     const freeSpeed = NOMINAL_VOLTAGE / voltsPerRadPerSec
     const friction = (kt * this.motor.freeCurrent * this.motor.count) / freeSpeed // N-m per rad/s
+    // The torque per amp that reaches the mechanism.
+    const torquePerAmp = kt * this.driveEfficiency
     // How hard the back-EMF and the friction slow the mechanism, in N-m per rad/s.
-    const damping = (kt * voltsPerRadPerSec) / R + friction
+    const damping = (torquePerAmp * voltsPerRadPerSec) / R + friction
     const rate = damping / inertia
 
     // The motor controllers apply their current limits every millisecond, as the speed changes.
@@ -463,9 +532,12 @@ export class ControlsBaseSim {
     const decay = Math.exp(-rate * h)
     let next = velocity
     let distance = 0
+    const noiseEvery = Math.max(1, Math.round(NOISE_PERIOD / h))
     for (let i = 0; i < substeps; i++) {
-      this.voltage = this.limitVoltage(commanded, voltsPerRadPerSec * next)
-      const settledVelocity = ((kt * this.voltage) / R - loadTorque) / damping
+      if (i % noiseEvery === 0) this.noise = this.systemNoise ? this.noiseStdDev * gaussian() : 0
+      const applied = Math.max(-this.batteryVoltage, Math.min(this.batteryVoltage, commanded + this.noise))
+      this.voltage = this.limitVoltage(applied, voltsPerRadPerSec * next)
+      const settledVelocity = ((torquePerAmp * this.voltage) / R - loadTorque(distance, next)) / damping
       distance += settledVelocity * h + ((next - settledVelocity) * (1 - decay)) / rate
       next = settledVelocity + (next - settledVelocity) * decay
       this.current = (this.voltage - voltsPerRadPerSec * next) / R

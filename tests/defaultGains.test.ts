@@ -2,9 +2,11 @@ import { DEFAULT_VALUES } from "@/components/useCodeGeneratorForm"
 import { DEFAULT_GEAR_RATIO, DEFAULT_PID, gearRatioForMechanism, pidForMechanism } from "@/lib/default-gains"
 
 describe("default gains", () => {
-  it("starts the form with the elevator's firm gains", () => {
+  it("starts every mechanism with no gains, so it has to be tuned", () => {
     expect(DEFAULT_VALUES.mechanismType).toBe("Elevator")
-    expect(DEFAULT_VALUES.pidValues).toEqual({ kP: 50, kI: 0, kD: 0 })
+    expect(DEFAULT_VALUES.pidValues).toEqual({ kP: 0, kI: 0, kD: 0 })
+    expect(DEFAULT_VALUES.feedforward).toEqual({ kS: 0, kV: 0, kA: 0, kG: 0 })
+    for (const pid of Object.values(DEFAULT_PID)) expect(pid).toEqual({ kP: 0, kI: 0, kD: 0 })
   })
 
   it("follows the mechanism type while the gains are untouched", () => {
