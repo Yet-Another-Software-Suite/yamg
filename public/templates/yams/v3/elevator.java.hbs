@@ -27,6 +27,13 @@ import yams.commands3.config.SmartMotorControllerConfig;
 import yams.commands3.mechanisms.Elevator;
 import yams.core.gearing.MechanismGearing;
 import yams.core.mechanisms.config.ElevatorConfig;
+{{#if hasMechanismPosition}}
+import org.wpilib.math.geometry.Translation3d;
+import yams.core.mechanisms.config.MechanismPositionConfig;
+{{/if}}
+{{#if useAdrc}}
+import yams.core.math.ADRCConfig;
+{{/if}}
 import yams.core.motorcontrollers.SmartMotorController;
 import yams.core.motorcontrollers.enums.ControlMode;
 import yams.core.motorcontrollers.enums.MotorMode;
@@ -52,8 +59,12 @@ public class {{className}} implements Mechanism {
       // With this set, the gains and limits are in meters.
       {{yamsDriveCall}}
       // Feedback constants (PID), in volts per meter of error, on the real robot and in simulation.
+{{#if useAdrc}}
+      .withADRCController(new ADRCConfig().withSettlingTime(Seconds.of({{adrcSettlingTimeSec}})).withBandwidthScale({{adrcBandwidthScale}}))
+{{else}}
       .withClosedLoopController({{kP}}, {{kI}}, {{kD}})
       .withSimClosedLoopController({{kP}}, {{kI}}, {{kD}})
+{{/if}}
       // The fastest the closed loop is allowed to move and accelerate the elevator.
 {{#if useProfile}}
       .withTrapezoidalProfile(MetersPerSecond.of({{maxVelocity}}), MetersPerSecondPerSecond.of({{maxAcceleration}}))
@@ -102,6 +113,14 @@ public class {{className}} implements Mechanism {
 {{/if}}
       // The hard stops, used by the simulation.
       .withHardLimits(Meters.of({{hardLimitMin}}), Meters.of({{hardLimitMax}}))
+{{#if yamsStageHeightsCall}}
+      // Individual stage heights for multi-stage getStagePoses3d().
+      {{yamsStageHeightsCall}}
+{{/if}}
+{{#if hasMechanismPosition}}
+      // 3D mounting offset from robot origin, enabling getPose3d().
+      .withMechanismPositionConfig(new MechanismPositionConfig().withRelativePosition(new Translation3d(Meters.of({{mechanismPosX}}), Meters.of({{mechanismPosY}}), Meters.of({{mechanismPosZ}}))))
+{{/if}}
       // The mass of the carriage, used by the simulation.
       .withCarriageWeight(Kilograms.of({{mass}}))
       // Telemetry name and how much to publish.

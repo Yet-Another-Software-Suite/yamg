@@ -23,6 +23,13 @@ import yams.commands3.config.SmartMotorControllerConfig;
 import yams.commands3.mechanisms.Arm;
 import yams.core.gearing.MechanismGearing;
 import yams.core.mechanisms.config.ArmConfig;
+{{#if hasMechanismPosition}}
+import org.wpilib.math.geometry.Translation3d;
+import yams.core.mechanisms.config.MechanismPositionConfig;
+{{/if}}
+{{#if useAdrc}}
+import yams.core.math.ADRCConfig;
+{{/if}}
 import yams.core.motorcontrollers.SmartMotorController;
 import yams.core.motorcontrollers.enums.ControlMode;
 import yams.core.motorcontrollers.enums.MotorMode;
@@ -44,8 +51,12 @@ public class {{className}} implements Mechanism {
   private final SmartMotorControllerConfig smcConfig = new SmartMotorControllerConfig(this)
       .withControlMode(ControlMode.CLOSED_LOOP)
       // Feedback constants (PID), in volts per rotation of error, on the real robot and in simulation.
+{{#if useAdrc}}
+      .withADRCController(new ADRCConfig().withSettlingTime(Seconds.of({{adrcSettlingTimeSec}})).withBandwidthScale({{adrcBandwidthScale}}))
+{{else}}
       .withClosedLoopController({{kP}}, {{kI}}, {{kD}})
       .withSimClosedLoopController({{kP}}, {{kI}}, {{kD}})
+{{/if}}
       // The fastest the closed loop is allowed to move and accelerate the arm.
 {{#if useProfile}}
       .withTrapezoidalProfile(RadiansPerSecond.of({{maxVelocity}}), RadiansPerSecondPerSecond.of({{maxAcceleration}}))
@@ -94,6 +105,9 @@ public class {{className}} implements Mechanism {
       // The length of the arm, used by the simulation.
       .withLength(Meters.of({{armLength}}))
       // Telemetry name and how much to publish.
+{{#if hasMechanismPosition}}
+      .withMechanismPositionConfig(new MechanismPositionConfig().withRelativePosition(new Translation3d(Meters.of({{mechanismPosX}}), Meters.of({{mechanismPosY}}), Meters.of({{mechanismPosZ}}))))
+{{/if}}
       .withTelemetry("{{className}}", TelemetryVerbosity.HIGH);
 
   // The arm mechanism.
