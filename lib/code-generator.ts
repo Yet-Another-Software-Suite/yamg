@@ -173,6 +173,23 @@ export function buildTemplateData(data: FormValues) {
     maxVelocity: num(data.maxVelocity, 1),
     maxAcceleration: num(data.maxAcceleration, 1),
     useProfile,
+    useAdrc: Boolean(data.useAdrc),
+    adrcSettlingTimeSec: Number.isFinite(data.adrcSettlingTimeSec) && (data.adrcSettlingTimeSec ?? 0) > 0 ? data.adrcSettlingTimeSec : 0.2,
+    adrcBandwidthScale: Number.isFinite(data.adrcBandwidthScale) && (data.adrcBandwidthScale ?? 0) > 0 ? data.adrcBandwidthScale : 4.0,
+    hasMechanismPosition:
+      data.mechanismPositionMeters != null &&
+      Number.isFinite(data.mechanismPositionMeters.x) &&
+      Number.isFinite(data.mechanismPositionMeters.y) &&
+      Number.isFinite(data.mechanismPositionMeters.z),
+    mechanismPosX: data.mechanismPositionMeters?.x ?? 0,
+    mechanismPosY: data.mechanismPositionMeters?.y ?? 0,
+    mechanismPosZ: data.mechanismPositionMeters?.z ?? 0,
+    yamsStageHeightsCall:
+      Array.isArray(data.elevatorStageHeightsMeters) &&
+      data.elevatorStageHeightsMeters.length > 0 &&
+      data.elevatorStageHeightsMeters.every((h: number) => Number.isFinite(h) && h > 0)
+        ? `.withStages(${data.elevatorStageHeightsMeters.map((h: number) => `Meters.of(${h})`).join(", ")})`
+        : "",
     // The unit the PID gains are per: YAMS uses mechanism rotations, or meters for an elevator.
     gainUnit: isElevator ? "meter" : isFlywheel ? "rotation per second" : "rotation",
     velocityControl: isFlywheel,

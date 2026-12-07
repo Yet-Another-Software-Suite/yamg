@@ -1,0 +1,13 @@
+{{#*inline "imports"}}
+import com.revrobotics.spark.A301;
+import org.wpilib.hardware.bus.CANPort;
+import yams.core.motorcontrollers.local.A301Wrapper;
+{{/inline}}
+{{#*inline "device"}}
+  // The vendor motor controller object: a REV A301 with CAN ID {{canId}} on CAN bus {{canPort}}.
+  private final A301 a301 = new A301(CANPort.{{canPort}}, {{canId}});
+{{/inline}}
+{{#*inline "fields"}}
+  // The SmartMotorController applies the config to the A301 motor and integrated controller.
+  private final SmartMotorController motor = new A301Wrapper(a301, smcConfig);
+{{/inline}}

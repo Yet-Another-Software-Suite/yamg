@@ -106,6 +106,16 @@ export interface FormValues {
     encoderA?: CrtEncoderParams
     encoderB?: CrtEncoderParams
   }
+  /** Enable YAMS Active Disturbance Rejection Control (ADRC) instead of manual PID. */
+  useAdrc?: boolean
+  /** ADRC settling time in seconds (default 0.2 s). */
+  adrcSettlingTimeSec?: number
+  /** ADRC observer-to-controller bandwidth ratio (default 4.0). */
+  adrcBandwidthScale?: number
+  /** Individual elevator moving stage travel heights in meters for ElevatorConfig.withStages(...). */
+  elevatorStageHeightsMeters?: number[]
+  /** Optional 3D mounting position from robot origin to mechanism base in meters for MechanismPositionConfig. */
+  mechanismPositionMeters?: { x: number; y: number; z: number }
 }
 
 /** A homing switch on a SystemCore Smart IO port, at one end of the mechanism's travel. */
