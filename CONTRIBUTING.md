@@ -1,4 +1,4 @@
-# AI Policy
+# Contributing
 
 ## How we use AI
 
@@ -20,12 +20,6 @@ Before you open a pull request:
 * **Own it.** You're responsible for what you submit, including having the right to share it under this project's license.
 
 Before you open an issue, check that the problem happens on your robot or in simulation, and include the steps to make it happen.
-
-## Writing docs with AI
-
-We write our documentation with the help of AI. It's how we keep the docs up to date with every change, and we plan to keep doing it.
-
-If you use AI to write or edit the docs, have it match the style of the pages already in `docs/`, and read every page it writes before you open a pull request.
 
 ## Questions
 
