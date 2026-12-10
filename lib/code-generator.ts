@@ -207,8 +207,8 @@ export function buildTemplateData(data: FormValues) {
     // A Nova flywheel's feedforward runs on the SystemCore. A SPARK flywheel runs its own.
     systemCoreFeedforward: isNova && isFlywheel,
     // A Talon runs its closed loop from the last request it was sent, so it is sent the goal once,
-    // when the goal changes. A SPARK and a Nova are given their setpoint in periodic(): a Nova's
-    // profile, and a SPARK's in simulation, run there.
+    // when the goal changes. A SPARK and a Nova are given their setpoint every loop by the command
+    // that set the goal (runClosedLoop): a Nova's profile, and a SPARK's in simulation, run there.
     sendGoalOnce: ["TalonFX", "TalonFXS"].includes(data.motorControllerType),
     // Gains per meter, which the motor controller code converts to per turn of the drive.
     linear: isElevator,

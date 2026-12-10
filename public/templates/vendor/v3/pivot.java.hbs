@@ -252,7 +252,52 @@ public class {{className}} implements Mechanism {
     }
 {{/if}}
     goal = clamped;
+{{#unless sendGoalOnce}}
+    runClosedLoop();
+{{/unless}}
   }
+
+{{#unless sendGoalOnce}}
+  /**
+   * Run one loop of the closed loop toward the goal. The command that set the goal calls this every
+   * loop, so the pivot is only driven while that command runs.
+   */
+  private void runClosedLoop() {
+    if (goal == null) {
+      return;
+    }
+{{#if onboardControl}}
+{{#if systemCoreProfile}}
+    if (RobotBase.isSimulation()) {
+      // REVLib's simulated SPARK applies the onboard feedforward, but its MAXMotion profile neither
+      // keeps to the acceleration nor stops at the goal, so in simulation the profile runs here.
+      // Step the profile one loop, and give the motor controller the next setpoint and feedforward.
+      TrapezoidProfile.State next = profile.calculate(LOOP_PERIOD.in(Seconds), setpoint, new TrapezoidProfile.State(goal.in(Radians), 0));
+      Voltage feedforwardVoltage = Volts.of(feedforward.calculate(
+          RadiansPerSecond.of(setpoint.velocity).in(RotationsPerSecond), RadiansPerSecond.of(next.velocity).in(RotationsPerSecond)));
+      setpoint = next;
+      setMechanismPosition(Radians.of(next.position), feedforwardVoltage);
+    } else {
+      // The motor controller runs the trapezoidal profile and the feedforward itself.
+      setMechanismGoal(goal);
+    }
+{{else}}
+    // The motor controller runs the {{#if useProfile}}trapezoidal profile{{else}}closed loop{{/if}} and the feedforward itself.
+    setMechanismGoal(goal);
+{{/if}}
+{{else if systemCoreProfile}}
+    // Step the profile one loop, and give the motor controller the next setpoint and feedforward.
+    TrapezoidProfile.State next = profile.calculate(LOOP_PERIOD.in(Seconds), setpoint, new TrapezoidProfile.State(goal.in(Radians), 0));
+    Voltage feedforwardVoltage = Volts.of(feedforward.calculate(
+        RadiansPerSecond.of(setpoint.velocity).in(RotationsPerSecond), RadiansPerSecond.of(next.velocity).in(RotationsPerSecond)));
+    setpoint = next;
+    setMechanismPosition(Radians.of(next.position), feedforwardVoltage);
+{{else}}
+    // Go straight to the goal, with the feedforward that holds it there.
+    setMechanismPosition(goal, Volts.of(feedforward.calculate(0)));
+{{/if}}
+  }
+{{/unless}}
 
   /** The angle the closed loop is moving the pivot to, or empty while the closed loop is off. */
   public Optional<Angle> getGoal() {
@@ -262,6 +307,8 @@ public class {{className}} implements Mechanism {
   /** Go to an angle and hold it. This command does not end on its own. */
   public Command setAngle(Angle angle) {
     return run(coroutine -> {
+      // Start the closed loop from where the pivot is now.
+      goal = null;
       while (true) {
         setGoal(angle);
         coroutine.yield();
@@ -288,6 +335,8 @@ public class {{className}} implements Mechanism {
   /** Hold an angle at the lowest priority, so that any other command for this mechanism can interrupt it. */
   public Command hold(Angle angle) {
     return run(coroutine -> {
+      // Start the closed loop from where the pivot is now.
+      goal = null;
       while (true) {
         setGoal(angle);
         coroutine.yield();
@@ -299,40 +348,6 @@ public class {{className}} implements Mechanism {
   /** Call this from Robot.robotPeriodic(), before the scheduler runs. */
   public void periodic() {
 {{> homingPeriodic}}
-{{#unless sendGoalOnce}}
-    if (goal != null) {
-{{#if onboardControl}}
-{{#if systemCoreProfile}}
-      if (RobotBase.isSimulation()) {
-        // REVLib's simulated SPARK applies the onboard feedforward, but its MAXMotion profile neither
-        // keeps to the acceleration nor stops at the goal, so in simulation the profile runs here.
-        // Step the profile one loop, and give the motor controller the next setpoint and feedforward.
-        TrapezoidProfile.State next = profile.calculate(LOOP_PERIOD.in(Seconds), setpoint, new TrapezoidProfile.State(goal.in(Radians), 0));
-        Voltage feedforwardVoltage = Volts.of(feedforward.calculate(
-            RadiansPerSecond.of(setpoint.velocity).in(RotationsPerSecond), RadiansPerSecond.of(next.velocity).in(RotationsPerSecond)));
-        setpoint = next;
-        setMechanismPosition(Radians.of(next.position), feedforwardVoltage);
-      } else {
-        // The motor controller runs the trapezoidal profile and the feedforward itself.
-        setMechanismGoal(goal);
-      }
-{{else}}
-      // The motor controller runs the {{#if useProfile}}trapezoidal profile{{else}}closed loop{{/if}} and the feedforward itself.
-      setMechanismGoal(goal);
-{{/if}}
-{{else if systemCoreProfile}}
-      // Step the profile one loop, and give the motor controller the next setpoint and feedforward.
-      TrapezoidProfile.State next = profile.calculate(LOOP_PERIOD.in(Seconds), setpoint, new TrapezoidProfile.State(goal.in(Radians), 0));
-      Voltage feedforwardVoltage = Volts.of(feedforward.calculate(
-          RadiansPerSecond.of(setpoint.velocity).in(RotationsPerSecond), RadiansPerSecond.of(next.velocity).in(RotationsPerSecond)));
-      setpoint = next;
-      setMechanismPosition(Radians.of(next.position), feedforwardVoltage);
-{{else}}
-      // Go straight to the goal, with the feedforward that holds it there.
-      setMechanismPosition(goal, Volts.of(feedforward.calculate(0)));
-{{/if}}
-    }
-{{/unless}}
 
     pivotLigament.setAngle(getAngle().in(Degrees));
 {{#if useEpilogue}}

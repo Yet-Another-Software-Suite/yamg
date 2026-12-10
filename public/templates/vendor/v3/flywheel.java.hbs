@@ -185,9 +185,44 @@ public class {{className}} implements Mechanism {
     return Optional.ofNullable(goalVelocity);
   }
 
+{{#unless sendGoalOnce}}
+  /**
+   * Run one loop of the closed loop toward the goal. The command that set the goal calls this every
+   * loop, so the flywheel is only driven while that command runs.
+   */
+  private void runClosedLoop() {
+    if (goalVelocity == null) {
+      return;
+    }
+{{#if onboardControl}}
+{{#if systemCoreFeedforward}}
+    if (RobotBase.isSimulation()) {
+      // REVLib's simulated SPARK runs neither the onboard profile nor the onboard feedforward,
+      // so in simulation they run here instead.
+      // The feedforward does most of the work, and the closed loop corrects what is left.
+      Voltage feedforwardVoltage = Volts.of(feedforward.calculate(goalVelocity.in(RotationsPerSecond)));
+      setMechanismVelocity(goalVelocity, feedforwardVoltage);
+    } else {
+      // The motor controller runs the feedforward and the closed loop itself.
+      setMechanismGoalVelocity(goalVelocity);
+    }
+{{else}}
+    // The motor controller runs the feedforward and the closed loop itself.
+    setMechanismGoalVelocity(goalVelocity);
+{{/if}}
+{{else}}
+    // The feedforward does most of the work, and the closed loop corrects what is left.
+    Voltage feedforwardVoltage = Volts.of(feedforward.calculate(goalVelocity.in(RotationsPerSecond)));
+    setMechanismVelocity(goalVelocity, feedforwardVoltage);
+{{/if}}
+  }
+{{/unless}}
+
   /** Spin at a speed and hold it. This command does not end on its own. */
   public Command setVelocity(AngularVelocity velocity) {
     return run(coroutine -> {
+      // Send the goal again when the command starts.
+      goalVelocity = null;
       while (true) {
 {{#if sendGoalOnce}}
         if (goalVelocity == null || !velocity.isEquivalent(goalVelocity)) {
@@ -196,6 +231,9 @@ public class {{className}} implements Mechanism {
         }
 {{/if}}
         goalVelocity = velocity;
+{{#unless sendGoalOnce}}
+        runClosedLoop();
+{{/unless}}
         coroutine.yield();
       }
     }).named("{{className}} Set Velocity");
@@ -230,32 +268,6 @@ public class {{className}} implements Mechanism {
 
   /** Call this from Robot.robotPeriodic(), before the scheduler runs. */
   public void periodic() {
-{{#unless sendGoalOnce}}
-    if (goalVelocity != null) {
-{{#if onboardControl}}
-{{#if systemCoreFeedforward}}
-      if (RobotBase.isSimulation()) {
-        // REVLib's simulated SPARK runs neither the onboard profile nor the onboard feedforward,
-        // so in simulation they run here instead.
-        // The feedforward does most of the work, and the closed loop corrects what is left.
-        Voltage feedforwardVoltage = Volts.of(feedforward.calculate(goalVelocity.in(RotationsPerSecond)));
-        setMechanismVelocity(goalVelocity, feedforwardVoltage);
-      } else {
-        // The motor controller runs the feedforward and the closed loop itself.
-        setMechanismGoalVelocity(goalVelocity);
-      }
-{{else}}
-      // The motor controller runs the feedforward and the closed loop itself.
-      setMechanismGoalVelocity(goalVelocity);
-{{/if}}
-{{else}}
-      // The feedforward does most of the work, and the closed loop corrects what is left.
-      Voltage feedforwardVoltage = Volts.of(feedforward.calculate(goalVelocity.in(RotationsPerSecond)));
-      setMechanismVelocity(goalVelocity, feedforwardVoltage);
-{{/if}}
-    }
-{{/unless}}
-
     // Turn the spoke with the flywheel, so that the drawing shows it spinning.
     spokeLigament.setAngle(getMechanismPosition().in(Degrees) % 360);
 {{#if useEpilogue}}
