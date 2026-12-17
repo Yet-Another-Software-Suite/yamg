@@ -50,6 +50,7 @@ Configure the motor and motor controller settings:
    - **Vortex**: REV Robotics NEO Vortex motor
    - **Krakenx44**: CTRE Kraken X44 motor (only with TalonFX)
    - **Krakenx60**: CTRE Kraken X60 motor (only with TalonFX)
+   - **Falcon500**: CTRE Falcon 500 motor (only with TalonFX)
 
 3. **CAN ID**: Enter the CAN ID for your motor controller (typically 1-62)
 

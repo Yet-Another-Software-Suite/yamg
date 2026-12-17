@@ -129,6 +129,18 @@ export const MOTORS: Record<string, MotorDefinition> = {
     compatibleControllers: ["TalonFX"],
     description: "CTRE Kraken X60 Brushless Motor",
   },
+  Falcon500: {
+    name: "Falcon500",
+    displayName: "Falcon 500",
+    kv: 530,
+    kt: 0.0184,
+    km: 0.085,
+    resistance: 0.047,
+    freeCurrent: 1.5,
+    mass: 0.49,
+    compatibleControllers: ["TalonFX"],
+    description: "CTRE Falcon 500 Brushless Motor",
+  },
 }
 
 // Define all supported motor controllers
@@ -321,6 +333,8 @@ export function getWPILibMotorType(motorName: string): string {
       return "DCMotor.getKrakenX44(1)"
     case "Krakenx60":
       return "DCMotor.getKrakenX60(1)"
+    case "Falcon500":
+      return "DCMotor.getFalcon500(1)"
     default:
       return "DCMotor.getNEO(1)"
   }
