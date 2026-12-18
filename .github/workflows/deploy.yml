@@ -57,14 +57,6 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build 2026
-        working-directory: site-2026
-        env:
-          NEXT_PUBLIC_BASE_PATH: /2026
-        run: |
-          pnpm install --no-frozen-lockfile
-          pnpm run build
-
       - name: Build 2027
         working-directory: site-2027
         env:
@@ -79,8 +71,6 @@ jobs:
         run: |
           mkdir site
           cp -r site-2027/out/. site/
-          mkdir site/2026
-          cp -r site-2026/out/. site/2026/
 
       - name: Add the IPK to the site
         uses: actions/download-artifact@v4
