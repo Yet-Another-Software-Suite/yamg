@@ -41,12 +41,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out 2026
-        uses: actions/checkout@v4
-        with:
-          ref: "2026"
-          path: site-2026
-
       - name: Check out 2027
         uses: actions/checkout@v4
         with:
