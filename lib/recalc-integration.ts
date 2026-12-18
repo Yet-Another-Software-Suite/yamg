@@ -6,6 +6,7 @@ const RECALC_MOTOR_MAPPING: Record<string, string> = {
   NEO550: "NEO 550",
   Krakenx44: "Kraken X44 (FOC)*",
   Krakenx60: "Kraken X60 (FOC)*",
+  Falcon500: "Falcon 500 (FOC)",
   Vortex: "NEO Vortex",
   Minion: "Minion*",
   Pulsar: "Thrifty Pulsar",

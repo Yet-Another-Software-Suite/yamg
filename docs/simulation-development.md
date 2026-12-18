@@ -36,6 +36,7 @@ The simulation implements a simplified physics model based on the WPILib simulat
      Falcon500: { kv: 577, kt: 0.019, R: 0.115 / motorCount, m: 0.31 * motorCount },
      KrakenX60: { kv: 590, kt: 0.021, R: 0.1 / motorCount, m: 0.39 * motorCount },
      KrakenX44: { kv: 590, kt: 0.014, R: 0.15 / motorCount, m: 0.26 * motorCount },
+     Falcon500: { kv: 535, kt: 0.0182, R: 0.0467 / motorCount, m: 0.567 * motorCount },
    }
    ```
 
