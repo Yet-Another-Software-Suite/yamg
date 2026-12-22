@@ -129,6 +129,9 @@ import static org.wpilib.units.Units.RotationsPerSecondPerSecond;
 {{#*inline "setMechanismGoalVelocity"}}
     motor.setControl(velocityRequest.withVelocity(goal));
 {{/inline}}
+{{#*inline "setDutyCycle"}}
+setMotorVoltage(RobotController.getMeasureBatteryVoltage().times(dutyCycle));
+{{/inline}}
 {{#*inline "setMotorVoltage"}}
     motor.setControl(voltageRequest.withOutput(voltage));
 {{/inline}}

@@ -63,6 +63,9 @@ import org.wpilib.math.controller.PIDController;
     Voltage pidVoltage = Volts.of(pid.calculate(getMechanismVelocity().in(RotationsPerSecond), mechanismVelocity.in(RotationsPerSecond)));
     setMotorVoltage(pidVoltage.plus(feedforward));
 {{/inline}}
+{{#*inline "setDutyCycle"}}
+setMotorVoltage(RobotController.getMeasureBatteryVoltage().times(dutyCycle));
+{{/inline}}
 {{#*inline "setMotorVoltage"}}
     appliedVoltage = voltage;
     motor.setVoltage(voltage);
