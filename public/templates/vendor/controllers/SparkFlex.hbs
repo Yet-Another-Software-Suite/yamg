@@ -22,7 +22,6 @@ import static org.wpilib.units.Units.RotationsPerSecondPerSecond;
 {{#if useProfile}}
 import static org.wpilib.units.Units.Second;
 {{/if}}
-import static org.wpilib.units.Units.Milliseconds;
 {{/inline}}
 {{#*inline "fields"}}
   // The SPARK Flex, its built-in encoder and its closed loop controller.
@@ -34,9 +33,6 @@ import static org.wpilib.units.Units.Milliseconds;
     // REVLib 2027 has no conversion factors. The SPARK works in motor rotations and RPM, and its
     // closed loop outputs a duty cycle, so the gains are converted from volts per {{gainUnit}} here.
     double gainScale = 12.0 * GEAR_RATIO{{#if velocityControl}} * 60.0{{/if}}{{#if linear}} / TRAVEL_PER_ROTATION.in(Meters){{/if}};
-    // A SPARK runs its closed loop every millisecond, and its kI and kD are per loop.
-    // REVLib's simulated SPARK applies them per second instead.
-    Time sparkLoopPeriod = RobotBase.isSimulation() ? Seconds.of(1) : Milliseconds.of(1);
 
     SparkFlexConfig config = new SparkFlexConfig();
 {{#if minion}}
@@ -57,7 +53,7 @@ import static org.wpilib.units.Units.Milliseconds;
 {{/if}}
     config.closedLoop
         .feedbackSensor(FeedbackSensor.kPrimaryEncoder)
-        .pid(KP / gainScale, KI * sparkLoopPeriod.in(Seconds) / gainScale, KD / sparkLoopPeriod.in(Seconds) / gainScale);
+        .pid(KP / gainScale, KI / gainScale, KD / gainScale);
     // The SPARK runs the feedforward itself. Its kS and kG are in volts, and its kV and kA per
     // motor RPM, so they are converted from per {{gainUnit}}.
     double rpmPerGainUnit = RotationsPerSecond.of(GEAR_RATIO).in(RPM){{#if linear}} / TRAVEL_PER_ROTATION.in(Meters){{/if}};
