@@ -136,6 +136,8 @@ motor.setThrottle(dutyCycle);
 {{/inline}}
 {{#*inline "simInit"}}
       motorSim = new SparkSim(motor, DC_MOTOR);
+      // A new SparkSim starts its encoder at 0, so start it where the mechanism starts.
+      motorSim.setPosition(STARTING_MECHANISM_POSITION.times(GEAR_RATIO).in(Rotations));
 {{/inline}}
 {{#*inline "simPrepare"}}{{/inline}}
 {{#*inline "simAppliedVoltage"}}batteryVoltage.times(motorSim.getAppliedOutput()){{/inline}}

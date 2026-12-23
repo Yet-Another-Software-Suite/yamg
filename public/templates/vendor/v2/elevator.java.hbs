@@ -272,8 +272,11 @@ public class {{className}} extends SubsystemBase {
   private void setGoal(Distance height) {
 {{#if systemCoreProfile}}
     if (goal == null) {
-      // Start the profile from where the elevator is now.
-      setpoint = new TrapezoidProfile.State(getHeight().in(Meters), getVelocity().in(MetersPerSecond));
+      // Start the profile from where the elevator is now, at no more than the profile's max velocity:
+      // after driving it by hand it can be moving faster, and the profile would then run past the goal.
+      double maxVelocity = MAX_VELOCITY.in(MetersPerSecond);
+      double velocity = Math.max(-maxVelocity, Math.min(maxVelocity, getVelocity().in(MetersPerSecond)));
+      setpoint = new TrapezoidProfile.State(getHeight().in(Meters), velocity);
     }
 {{/if}}
     Distance clamped = height.lt(MIN_HEIGHT) ? MIN_HEIGHT : height.gt(MAX_HEIGHT) ? MAX_HEIGHT : height;
