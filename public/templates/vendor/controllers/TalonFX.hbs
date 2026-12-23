@@ -7,6 +7,7 @@ import com.ctre.phoenix6.controls.MotionMagicVoltage;
 import com.ctre.phoenix6.controls.PositionVoltage;
 {{/if}}
 import com.ctre.phoenix6.controls.VelocityVoltage;
+import com.ctre.phoenix6.controls.DutyCycleOut;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.GravityTypeValue;
@@ -30,6 +31,8 @@ import static org.wpilib.units.Units.RotationsPerSecondPerSecond;
   private final PositionVoltage positionRequest = new PositionVoltage(0);
 {{/if}}
   private final VoltageOut voltageRequest = new VoltageOut(0);
+  // Asks the Talon for a duty cycle, from -1 to 1.
+  private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
 {{/inline}}
 {{#*inline "configure"}}
     TalonFXConfiguration config = new TalonFXConfiguration();
@@ -121,6 +124,9 @@ import static org.wpilib.units.Units.RotationsPerSecondPerSecond;
 {{/inline}}
 {{#*inline "setMechanismGoalVelocity"}}
     motor.setControl(velocityRequest.withVelocity(goal));
+{{/inline}}
+{{#*inline "setDutyCycle"}}
+motor.setControl(dutyCycleRequest.withOutput(dutyCycle));
 {{/inline}}
 {{#*inline "setMotorVoltage"}}
     motor.setControl(voltageRequest.withOutput(voltage));

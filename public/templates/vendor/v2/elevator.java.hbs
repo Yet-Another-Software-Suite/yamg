@@ -344,7 +344,7 @@ public class {{className}} extends SubsystemBase {
   public Command set(double dutyCycle) {
     return run(() -> {
       goal = null;
-      setMotorVoltage(RobotController.getMeasureBatteryVoltage().times(dutyCycle));
+      {{> setDutyCycle}}
     }).withName("{{className}} Set Duty Cycle");
   }
 

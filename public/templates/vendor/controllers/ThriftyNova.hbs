@@ -63,6 +63,11 @@ import org.wpilib.math.controller.PIDController;
     Voltage pidVoltage = Volts.of(pid.calculate(getMechanismVelocity().in(RotationsPerSecond), mechanismVelocity.in(RotationsPerSecond)));
     setMotorVoltage(pidVoltage.plus(feedforward));
 {{/inline}}
+{{#*inline "setDutyCycle"}}
+// The Nova has no simulation of its own, so remember the voltage this duty cycle applies for the simulation.
+appliedVoltage = RobotController.getMeasureBatteryVoltage().times(dutyCycle);
+motor.setThrottle(dutyCycle);
+{{/inline}}
 {{#*inline "setMotorVoltage"}}
     appliedVoltage = voltage;
     motor.setVoltage(voltage);

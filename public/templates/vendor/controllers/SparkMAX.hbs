@@ -124,6 +124,9 @@ import static org.wpilib.units.Units.Milliseconds;
 {{#*inline "setMechanismVelocity"}}
     closedLoop.setSetpoint(mechanismVelocity.times(GEAR_RATIO).in(RPM), ControlType.kVelocity, ClosedLoopSlot.kSlot0, feedforward.in(Volts), ArbFFUnits.kVoltage);
 {{/inline}}
+{{#*inline "setDutyCycle"}}
+motor.setThrottle(dutyCycle);
+{{/inline}}
 {{#*inline "setMotorVoltage"}}
     motor.setVoltage(voltage);
 {{/inline}}

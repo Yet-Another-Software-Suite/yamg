@@ -337,7 +337,7 @@ public class {{className}} implements Mechanism {
     return run(coroutine -> {
       goal = null;
       while (true) {
-        setMotorVoltage(RobotController.getMeasureBatteryVoltage().times(dutyCycle));
+        {{> setDutyCycle}}
         coroutine.yield();
       }
     }).named("{{className}} Set Duty Cycle");
