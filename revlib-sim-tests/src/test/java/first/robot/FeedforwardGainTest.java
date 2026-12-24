@@ -2,15 +2,24 @@ package first.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.revrobotics.sim.REVSimExtension;
 import com.revrobotics.spark.SparkLowLevel.ControlType;
 import com.revrobotics.spark.config.SparkMaxConfig;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Each feedforward gain on its own, in the modes the docs say it applies, with the motor held still.
  * These pass: the simulated SPARK applies the feedforward correctly.
  */
+@ExtendWith(REVSimExtension.class)
 class FeedforwardGainTest {
+  @AfterEach
+  void closeSparks() {
+    SimSpark.closeAll();
+  }
+
   private static double volts(int canId, SparkMaxConfig config, ControlType type, double setpoint) {
     SimSpark spark = new SimSpark(canId, config);
     spark.spark.getClosedLoopController().setSetpoint(setpoint, type);

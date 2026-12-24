@@ -4,11 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.RPM;
 import static org.wpilib.units.Units.Rotations;
+import static org.wpilib.units.Units.Seconds;
 
+import com.revrobotics.sim.REVSim;
+import com.revrobotics.sim.REVSimExtension;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.wpilib.driverstation.internal.DriverStationBackend;
-import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.GamepadSim;
@@ -18,12 +23,14 @@ import org.wpilib.simulation.GamepadSim;
  * controls do what the README says. Only the workaround and the control case are checked here; the
  * README and the other tests cover what REV's own modes do.
  */
+@ExtendWith(REVSimExtension.class)
 class RobotControlsTest {
-  private final Robot robot;
-  private final GamepadSim gamepad;
+  private Robot robot;
+  private GamepadSim gamepad;
 
-  RobotControlsTest() {
-    HAL.initialize();
+  /** After REVSimExtension has paused WPILib's clock and reset the simulation. */
+  @BeforeEach
+  void startRobot() {
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
     DriverStationSim.setEnabled(true);
@@ -31,6 +38,11 @@ class RobotControlsTest {
     // After HAL.initialize(): the simulated gamepad writes to the HAL.
     gamepad = new GamepadSim(0);
     robot = new Robot();
+  }
+
+  @AfterEach
+  void stopRobot() {
+    robot.close();
   }
 
   /** Press a button for one loop, then run the robot for some time. */
@@ -48,6 +60,8 @@ class RobotControlsTest {
     DriverStationBackend.refreshData();
     robot.teleopPeriodic();
     robot.simulationPeriodic();
+    // WPILib's clock is paused, so step it: the simulated SPARKs run on it.
+    REVSim.step(Seconds.of(0.02));
   }
 
   @Test

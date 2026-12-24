@@ -27,11 +27,12 @@ import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.system.Models;
 import org.wpilib.math.trajectory.TrapezoidProfile;
+import org.wpilib.math.trajectory.TrapezoidProfileSample;
 import org.wpilib.simulation.DCMotorSim;
 import org.wpilib.simulation.SingleJointedArmSim;
 import org.wpilib.smartdashboard.Mechanism2d;
 import org.wpilib.smartdashboard.MechanismLigament2d;
-import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.AngularAcceleration;
@@ -49,7 +50,7 @@ import org.wpilib.units.measure.Voltage;
  */
 public class Robot extends TimedRobot {
   private static final Time LOOP = Seconds.of(0.02);
-  private static final DCMotor NEO = DCMotor.getNEO(1);
+  private static final DCMotor NEO = DCMotor.getNeo(1);
   /** A NEO's kV: 473 RPM per volt. */
   private static final double NEO_KV_VOLTS_PER_RPM = 1.0 / 473;
 
@@ -59,7 +60,7 @@ public class Robot extends TimedRobot {
   private static final Angle SLIDE_GOAL = Rotations.of(100);
   /**
    * Slot 0, for MAXMotion and velocity control: kP 0.0002 (duty cycle per rotation, or per RPM) and
-   * kV. It has to be slot 0, since the simulated SPARK only applies kV in slot 0.
+   * kV. (REVLib alpha-7 and alpha-8 only applied kV in slot 0 in simulation; fixed in beta-1.)
    */
   private static final ClosedLoopSlot SLIDE_SLOT = ClosedLoopSlot.kSlot0;
   private static final double SLIDE_KP = 0.0002;
@@ -97,16 +98,22 @@ public class Robot extends TimedRobot {
   private final SparkMaxSim slideSim = new SparkMaxSim(slide, NEO);
   private final SparkMaxSim armSim = new SparkMaxSim(arm, NEO);
   private final DCMotorSim slidePhysics =
-      new DCMotorSim(Models.singleJointedArmFromPhysicalConstants(NEO, 0.0005, 1), NEO);
+      new DCMotorSim(Models.angularPositionFromPhysicalConstants(NEO, 0.0005, 1), NEO);
   private final SingleJointedArmSim armPhysics = new SingleJointedArmSim(
       NEO, ARM_GEARING, ARM_MASS.in(Kilograms) * Math.pow(ARM_LENGTH.in(Meters), 2) / 3,
       ARM_LENGTH.in(Meters), Degrees.of(-90).in(Radians), Degrees.of(180).in(Radians), true,
       ARM_START.in(Radians));
 
   /** The same profile MAXMotion should follow, in rotations, run on the SystemCore. */
-  private final TrapezoidProfile slideProfile = new TrapezoidProfile(new TrapezoidProfile.Constraints(
-      SLIDE_CRUISE.in(RotationsPerSecond), SLIDE_ACCELERATION.in(RotationsPerSecondPerSecond)));
-  private TrapezoidProfile.State slideReference = new TrapezoidProfile.State();
+  private static final TrapezoidProfile.Constraints SLIDE_CONSTRAINTS = new TrapezoidProfile.Constraints(
+      SLIDE_CRUISE.in(RotationsPerSecond), SLIDE_ACCELERATION.in(RotationsPerSecondPerSecond));
+  private TrapezoidProfile slideProfile =
+      TrapezoidProfile.generate(SLIDE_CONSTRAINTS, new TrapezoidProfile.State(), new TrapezoidProfile.State());
+  private double slideProfileStart;
+  private TrapezoidProfileSample slideReference = slideProfile.start();
+  /** The voltage each simulated SPARK applied on the latest step, for the physics. */
+  private Voltage slideVolts = Volts.of(0);
+  private Voltage armVolts = Volts.of(0);
   private Angle slideGoal = Rotations.of(0);
 
   private SlideMode slideMode = SlideMode.STOPPED;
@@ -132,7 +139,8 @@ public class Robot extends TimedRobot {
         .kCos(ARM_KG.in(Volts), KCOS_SLOT).kCosRatio(1.0 / ARM_GEARING, KCOS_SLOT)
         .kCos(0, WORKAROUND_SLOT);
     arm.configure(armConfig, ResetMode.kResetSafeParameters, PersistMode.kNoPersistParameters);
-    armSim.setPosition(ARM_START.in(Rotations) * ARM_GEARING);
+    // The arm starts hanging down, so its encoder does too.
+    arm.getEncoder().setPosition(ARM_START.in(Rotations) * ARM_GEARING);
   }
 
   @Override
@@ -165,7 +173,7 @@ public class Robot extends TimedRobot {
   }
 
   @Override
-  public void disabledInit() {
+  public void disabledStart() {
     slideMode = SlideMode.STOPPED;
     armMode = ArmMode.STOPPED;
     slide.stopMotor();
@@ -176,15 +184,17 @@ public class Robot extends TimedRobot {
   private void startSlide(SlideMode mode, Angle goal) {
     slideMode = mode;
     slideGoal = goal;
-    slideReference = new TrapezoidProfile.State(
-        slideSim.getPosition(), RPM.of(slideSim.getVelocity()).in(RotationsPerSecond));
+    slideProfile = TrapezoidProfile.generate(
+        SLIDE_CONSTRAINTS,
+        new TrapezoidProfile.State(
+            slide.getEncoder().getPosition().get(), RPM.of(slide.getEncoder().getVelocity().get()).in(RotationsPerSecond)),
+        new TrapezoidProfile.State(goal.in(Rotations), 0));
+    slideProfileStart = Timer.getTimestamp();
   }
 
   private void runSlide() {
     // The profile MAXMotion should be following, for comparison, and for the workaround.
-    TrapezoidProfile.State previous = slideReference;
-    slideReference = slideProfile.calculate(
-        LOOP.in(Seconds), slideReference, new TrapezoidProfile.State(slideGoal.in(Rotations), 0));
+    slideReference = slideProfile.sampleAt(Timer.getTimestamp() - slideProfileStart);
     switch (slideMode) {
       case MAXMOTION ->
           // REV's way: the SPARK runs the profile and the feedforward.
@@ -205,13 +215,12 @@ public class Robot extends TimedRobot {
     }
     Telemetry.log("Slide/Mode", slideMode.name());
     Telemetry.log("Slide/Goal (rot)", slideGoal.in(Rotations));
-    Telemetry.log("Slide/Position (rot)", slideSim.getPosition());
-    Telemetry.log("Slide/Velocity (RPM)", slideSim.getVelocity());
+    Telemetry.log("Slide/Position (rot)", slide.getEncoder().getPosition().get());
+    Telemetry.log("Slide/Velocity (RPM)", slide.getEncoder().getVelocity().get());
     Telemetry.log("Slide/Profile position (rot)", slideReference.position);
     Telemetry.log("Slide/Profile velocity (RPM)", RotationsPerSecond.of(slideReference.velocity).in(RPM));
-    Telemetry.log("Slide/Profile acceleration (RPM per s)",
-        RotationsPerSecond.of((slideReference.velocity - previous.velocity) / LOOP.in(Seconds)).in(RPM));
-    Telemetry.log("Slide/Applied (V)", slideSim.getAppliedOutput() * RobotController.getBatteryVoltage());
+    Telemetry.log("Slide/Profile acceleration (RPM per s)", RotationsPerSecond.of(slideReference.acceleration).in(RPM));
+    Telemetry.log("Slide/Applied (V)", slideVolts.in(Volts));
   }
 
   private void runArm() {
@@ -233,19 +242,27 @@ public class Robot extends TimedRobot {
     Telemetry.log("Arm/Angle (deg)", angle.in(Degrees));
     Telemetry.log("Arm/Gravity it needs (V)", gravity.in(Volts));
     Telemetry.log("Arm/kCos would give (V)", ARM_KG.in(Volts) * Math.cos(angle.in(Radians)));
-    Telemetry.log("Arm/Applied (V)", armSim.getAppliedOutput() * RobotController.getBatteryVoltage());
+    Telemetry.log("Arm/Applied (V)", armVolts.in(Volts));
     armLigament.setAngle(angle.in(Degrees));
     Telemetry.log("Arm/Mechanism", mechanism);
   }
 
+  /** Closes both SPARKs too, so a test can start the robot again. */
+  @Override
+  public void close() {
+    slide.close();
+    arm.close();
+    super.close();
+  }
+
   /** Where the slide is, from the simulated SPARK. */
   Angle getSlidePosition() {
-    return Rotations.of(slideSim.getPosition());
+    return Rotations.of(slide.getEncoder().getPosition().get());
   }
 
   /** How fast the slide is turning, from the simulated SPARK. */
   AngularVelocity getSlideVelocity() {
-    return RPM.of(slideSim.getVelocity());
+    return RPM.of(slide.getEncoder().getVelocity().get());
   }
 
   /** The arm's angle, from its physics simulation. */
@@ -255,15 +272,16 @@ public class Robot extends TimedRobot {
 
   @Override
   public void simulationPeriodic() {
-    double battery = RobotController.getBatteryVoltage();
-
-    slidePhysics.setInputVoltage(slideSim.getAppliedOutput() * battery);
+    // Each physics model runs on the voltage its SPARK applied, then hands its motor shaft's speed and
+    // position back. The simulated SPARK firmware does the rest, on the simulation's clock.
+    slidePhysics.setInputVoltage(slideVolts.in(Volts));
     slidePhysics.update(LOOP.in(Seconds));
-    slideSim.iterate(RadiansPerSecond.of(slidePhysics.getAngularVelocity()).in(RPM), battery, LOOP.in(Seconds));
+    slideVolts = slideSim.iterate(
+        RadiansPerSecond.of(slidePhysics.getAngularVelocity()), Radians.of(slidePhysics.getAngularPosition()));
 
-    armPhysics.setInputVoltage(armSim.getAppliedOutput() * battery);
+    armPhysics.setInputVoltage(armVolts.in(Volts));
     armPhysics.update(LOOP.in(Seconds));
-    armSim.iterate(
-        RadiansPerSecond.of(armPhysics.getVelocity()).in(RPM) * ARM_GEARING, battery, LOOP.in(Seconds));
+    armVolts = armSim.iterate(
+        RadiansPerSecond.of(armPhysics.getVelocity() * ARM_GEARING), Radians.of(armPhysics.getAngle() * ARM_GEARING));
   }
 }
